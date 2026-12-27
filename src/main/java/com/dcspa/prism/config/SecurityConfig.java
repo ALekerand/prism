@@ -3,6 +3,7 @@ package com.dcspa.prism.config;
 import com.dcspa.prism.security.AuthUserCache;
 import com.dcspa.prism.security.JwtAuthFilter;
 import com.dcspa.prism.security.JwtUtil;
+import com.dcspa.prism.security.MenuFeatureWriteGuardFilter;
 import com.dcspa.prism.security.SaisieWorkflowEditGuardFilter;
 import com.dcspa.prism.service.AuthService;
 import com.dcspa.prism.service.SaisieWorkflowService;
@@ -70,6 +71,7 @@ public class SecurityConfig {
 						}))
 				.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 				.addFilterAfter(saisieWorkflowEditGuardFilter, JwtAuthFilter.class)
+				.addFilterAfter(new MenuFeatureWriteGuardFilter(), SaisieWorkflowEditGuardFilter.class)
 				.build();
 	}
 

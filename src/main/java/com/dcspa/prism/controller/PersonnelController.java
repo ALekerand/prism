@@ -4,7 +4,15 @@ import com.dcspa.prism.codegen.AutoCodePutMerge;
 
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.entity.Personnel;
+import com.dcspa.prism.repository.PersonnelRepository;
+import com.dcspa.prism.repository.spec.CentreCirconscriptionSpecifications;
+import com.dcspa.prism.repository.spec.CentreListScopeSpecifications;
+import com.dcspa.prism.security.AuthUser;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.service.CirconscriptionResolver;
 import com.dcspa.prism.service.PersonnelService;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,17 +36,36 @@ import java.util.Optional;
 public class PersonnelController {
 
 	private final PersonnelService personnelService;
+	private final PersonnelRepository personnelRepository;
+	private final CirconscriptionResolver circonscriptionResolver;
+	private final CentreAccessGuard centreAccessGuard;
+
+	/** Circonscription de l'utilisateur + portefeuille du conseiller (via le centre du personnel). */
+	private Specification<Personnel> scope(AuthUser user) {
+		if (user == null) {
+			return null;
+		}
+		return CentreListScopeSpecifications.andOwnViaIdCentre(
+				CentreCirconscriptionSpecifications.forPersonnel(circonscriptionResolver.resolve(user)), user);
+	}
+
+	private Optional<Personnel> findScoped(Integer id, AuthUser user) {
+		return personnelService.findById(id)
+				.filter(p -> p.getIdCentre() == null ? scope(user) == null : centreAccessGuard.canAccess(p.getIdCentre(), user));
+	}
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(personnelService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		Specification<Personnel> spec = scope(user);
+		List<Personnel> rows = spec == null ? personnelService.findAll() : personnelRepository.findAll(spec);
+		return ResponseEntity.ok(rows.stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return personnelService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return findScoped(id, user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -46,24 +73,29 @@ public class PersonnelController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody Personnel body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody Personnel body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body.getIdCentre() == null ? null : body.getIdCentre().getId(), user);
 		return ResponseEntity.status(201).body(toRow(personnelService.save(body)));
 	}
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody Personnel body) {
-		Optional<Personnel> opt = personnelService.findById(id);
+	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody Personnel body, @AuthenticationPrincipal AuthUser user) {
+		Optional<Personnel> opt = findScoped(id, user);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		centreAccessGuard.requireWritable(body.getIdCentre() == null ? null : body.getIdCentre().getId(), user);
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(personnelService.save(body)));
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		if (findScoped(id, user).isEmpty()) {
+			return ResponseEntity.notFound().build();
+		}
 		personnelService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

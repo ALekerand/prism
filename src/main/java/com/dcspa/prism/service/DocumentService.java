@@ -82,10 +82,10 @@ public class DocumentService {
 			return;
 		}
 		circonscriptionWriteGuard.assertCentreEntityMatchesUser(centre, user);
+		// Conseiller : centres de son portefeuille (les siens + non attribués de son IEP).
 		if (user.hasRole("CONSEILLER")) {
-			String me = user.getUsername();
-			String owner = centre.getEnregistrePar();
-			if (me == null || me.isBlank() || owner == null || !me.trim().equalsIgnoreCase(owner.trim())) {
+			Integer centreIep = centre.getIdIep() == null ? null : centre.getIdIep().getId();
+			if (!ConseillerPortefeuilleRules.inPortefeuille(user, centreIep, centre.getEnregistrePar())) {
 				throw new IllegalArgumentException("Accès refusé : ce centre n'est pas dans votre périmètre.");
 			}
 		}

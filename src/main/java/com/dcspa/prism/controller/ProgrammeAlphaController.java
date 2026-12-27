@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.entity.ProgrammeAlpha;
 import com.dcspa.prism.service.ProgrammeAlphaService;
@@ -26,17 +29,18 @@ import java.util.Optional;
 public class ProgrammeAlphaController {
 
 	private final ProgrammeAlphaService programmeAlphaService;
+	private final CentreAccessGuard centreAccessGuard;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(programmeAlphaService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(programmeAlphaService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return programmeAlphaService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(programmeAlphaService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -44,13 +48,17 @@ public class ProgrammeAlphaController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody ProgrammeAlpha body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody ProgrammeAlpha body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body, user);
 		return ResponseEntity.status(201).body(toRow(programmeAlphaService.save(body)));
 	}
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody ProgrammeAlpha body) {
+	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody ProgrammeAlpha body,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(programmeAlphaService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(body, user);
 		Optional<ProgrammeAlpha> opt = programmeAlphaService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -60,7 +68,8 @@ public class ProgrammeAlphaController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(programmeAlphaService.findById(id).orElse(null), user);
 		programmeAlphaService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

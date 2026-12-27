@@ -75,7 +75,7 @@ public final class WorkflowEffectifSqlSupport {
 					new EffectifSqlMeta("effectif_promu_sie", "id_effectif_debut22", "code_effectif_promu_sie", CentreLink.NONE)),
 			Map.entry("/api/effectif-reverse-formel-sie",
 					new EffectifSqlMeta("effectif_reverse_formel_sie", "id_effectif_debut23", "code_effectif_reverse_formel_sie",
-							CentreLink.NONE)),
+							CentreLink.SIE_OPTIONAL)),
 			Map.entry("/api/effectif-situation-handicap-sie",
 					new EffectifSqlMeta("effectif_situation_handicap_sie", "id_effectif_debut24",
 							"code_effectif_situation_handicap_sie", CentreLink.SIE_OPTIONAL)));
@@ -94,7 +94,7 @@ public final class WorkflowEffectifSqlSupport {
 	public static String scopeSql(EffectifSqlMeta meta) {
 		return switch (meta.centreLink()) {
 			case ALPHA -> """
-					SELECT e.%s, a.id_iep, iep.id_drena, ctr.enregistre_par
+					SELECT e.%s, a.id_iep, iep.id_drena, ctr.enregistre_par, ctr.id_centre
 					FROM %s e
 					INNER JOIN alpha a ON e.id_centre = a.id_centre
 					INNER JOIN centre ctr ON a.id_centre = ctr.id_centre
@@ -105,7 +105,7 @@ public final class WorkflowEffectifSqlSupport {
 			case CP -> typedCentreScopeSql(meta, "cp");
 			case SIE -> typedCentreScopeSql(meta, "sie");
 			case SIE_OPTIONAL -> """
-					SELECT e.%s, c.id_iep, iep.id_drena, ctr.enregistre_par
+					SELECT e.%s, c.id_iep, iep.id_drena, ctr.enregistre_par, ctr.id_centre
 					FROM %s e
 					LEFT JOIN sie c ON e.id_centre = c.id_centre
 					LEFT JOIN centre ctr ON c.id_centre = ctr.id_centre
@@ -113,7 +113,7 @@ public final class WorkflowEffectifSqlSupport {
 					WHERE e.%s IN :ids
 					""".formatted(meta.pkColumn(), meta.table(), meta.pkColumn());
 			case NONE -> """
-					SELECT e.%s, NULL, NULL, NULL
+					SELECT e.%s, NULL, NULL, NULL, NULL
 					FROM %s e
 					WHERE e.%s IN :ids
 					""".formatted(meta.pkColumn(), meta.table(), meta.pkColumn());
@@ -122,7 +122,7 @@ public final class WorkflowEffectifSqlSupport {
 
 	private static String typedCentreScopeSql(EffectifSqlMeta meta, String centreType) {
 		return """
-				SELECT e.%s, c.id_iep, iep.id_drena, ctr.enregistre_par
+				SELECT e.%s, c.id_iep, iep.id_drena, ctr.enregistre_par, ctr.id_centre
 				FROM %s e
 				INNER JOIN %s c ON e.id_centre = c.id_centre
 				INNER JOIN centre ctr ON c.id_centre = ctr.id_centre

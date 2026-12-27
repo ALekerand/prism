@@ -73,10 +73,39 @@ class VisiteWorkflowListRulesTest {
 	}
 
 	@Test
-	void conseiller2NeVoitPasBrouillonSansProprietaireSurCentreDuConseiller1() {
+	void conseiller2NeVoitPasLesVisitesDuPortefeuilleDuConseiller1() {
 		Visite v = visiteAvecIep(1, 10, "commission_1_conseiller_1");
 		AuthUser c2 = user("commission_1_conseiller_2", "CONSEILLER", 10);
 		assertThat(VisiteWorkflowListRules.isRowVisible(v, Map.of(), c2)).isFalse();
+		Map<String, Object> wf = workflowSoumisPar("commission_1_conseiller_1", "commission_1_conseiller_1");
+		assertThat(VisiteWorkflowListRules.isRowVisible(v, wf, c2)).isFalse();
+	}
+
+	@Test
+	void conseillerVoitLesVisitesDunCentreNonAttribueDeSonIep() {
+		Visite v = visiteAvecIep(7, 10);
+		AuthUser c2 = user("commission_1_conseiller_2", "CONSEILLER", 10);
+		Map<String, Object> wf = workflowSoumisPar("ancien", "ancien");
+		assertThat(VisiteWorkflowListRules.isRowVisible(v, wf, c2)).isTrue();
+	}
+
+	@Test
+	void remplacantVoitLhistoriqueDuCentreTransfere() {
+		// Centre transféré à c2 : les visites soumises par l'ancien titulaire restent visibles pour c2.
+		Visite v = visiteAvecIep(8, 10, "commission_1_conseiller_2");
+		AuthUser c2 = user("commission_1_conseiller_2", "CONSEILLER", 10);
+		Map<String, Object> wf = workflowSoumisPar("commission_1_conseiller_1", "commission_1_conseiller_1");
+		wf.put("workflowStatut", "VALIDEE_SUPERVISEUR");
+		assertThat(VisiteWorkflowListRules.isRowVisible(v, wf, c2)).isTrue();
+	}
+
+	@Test
+	void conseillerAutreIepNeVoitPasLaVisite() {
+		Visite v = visiteAvecIep(1, 10, "commission_1_conseiller_1");
+		AuthUser autre = user("commission_2_conseiller_1", "CONSEILLER", 20);
+		Map<String, Object> wf = workflowSoumisPar("commission_1_conseiller_1", "commission_1_conseiller_1");
+		assertThat(VisiteWorkflowListRules.isRowVisible(v, wf, autre)).isFalse();
+		assertThat(VisiteWorkflowListRules.isRowVisible(v, Map.of(), autre)).isFalse();
 	}
 
 	@Test

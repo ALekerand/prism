@@ -18,10 +18,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 /**
  * Réponses d'erreur uniformes et lisibles pour l'API MVC.
  * <p>
@@ -76,6 +80,23 @@ public class GlobalExceptionHandler {
 		return badRequest(details.isBlank() ? "Validation échouée." : details, errorId);
 	}
 
+	/**
+	 * La validation Bean Validation des entités s'exécute au commit (persist/flush) : l'erreur arrive enveloppée dans
+	 * une {@link org.springframework.transaction.TransactionSystemException}. C'est une erreur de saisie (400).
+	 */
+	@ExceptionHandler(org.springframework.transaction.TransactionSystemException.class)
+	public ResponseEntity<Map<String, Object>> handleTransactionSystem(
+			org.springframework.transaction.TransactionSystemException ex) {
+		Throwable c = ex;
+		while (c != null) {
+			if (c instanceof ConstraintViolationException cve) {
+				return handleConstraintViolation(cve);
+			}
+			c = c.getCause() == c ? null : c.getCause();
+		}
+		return handleAny(ex);
+	}
+
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
 		String errorId = newErrorId();
@@ -86,9 +107,31 @@ public class GlobalExceptionHandler {
 				.body(errorBody(HttpStatus.CONFLICT, friendlyIntegrityMessage(technical), errorId));
 	}
 
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+		String errorId = newErrorId();
+		LOGGER.warn("[{}] Paramètre invalide '{}': {}", errorId, ex.getName(), ex.getMessage());
+		return badRequest("La valeur '" + ex.getValue() + "' n'est pas valide pour le paramètre '" + ex.getName() + "'.", errorId);
+	}
+
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<Map<String, Object>> handleAny(Exception ex) {
 		String errorId = newErrorId();
+		// Exceptions Spring porteuses de leur propre statut HTTP (ressource introuvable, paramètre manquant,
+		// type de contenu non supporté, ResponseStatusException…) : ce sont des erreurs client, pas des 500.
+		if (ex instanceof ErrorResponse errorResponse && !errorResponse.getStatusCode().is5xxServerError()) {
+			HttpStatusCode code = errorResponse.getStatusCode();
+			HttpStatus status = HttpStatus.resolve(code.value());
+			LOGGER.warn("[{}] {} {}: {}", errorId, code.value(), ex.getClass().getSimpleName(), ex.getMessage());
+			String message = ex instanceof ResponseStatusException rse && rse.getReason() != null
+					? rse.getReason()
+					: status == HttpStatus.NOT_FOUND
+					? "Ressource introuvable."
+					: errorResponse.getBody().getDetail() != null ? errorResponse.getBody().getDetail() : GENERIC_BAD_REQUEST;
+			Map<String, Object> body = errorBody(status != null ? status : HttpStatus.BAD_REQUEST, message, errorId);
+			body.put("status", code.value());
+			return ResponseEntity.status(code).body(body);
+		}
 		LOGGER.error("[{}] Exception non gérée: {}", errorId, ex.getMessage(), ex);
 		HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
 		Map<String, Object> body = errorBody(status, GENERIC_SERVER_ERROR, errorId);

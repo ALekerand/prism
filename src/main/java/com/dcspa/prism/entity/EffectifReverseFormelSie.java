@@ -33,6 +33,11 @@ public class EffectifReverseFormelSie {
     @JoinColumn(name = "ID_PERIODE_ACTIVITE")
     private PeriodeActivite idPeriodeActivite;
 
+    /** Centre SIE concerné (retour de tests : la saisie doit être rattachée à un centre). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ID_CENTRE")
+    private Sie idCentre;
+
     @Size(max = 10)
     @Column(name = "CODE_EFFECTIF_REVERSE_FORMEL_SIE", length = 10)
     private String codeEffectifReverseFormelSie;

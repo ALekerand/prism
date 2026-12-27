@@ -25,5 +25,11 @@ public @interface AutoCode {
      * Nom du champ Java (ex: "codeAlpha"). Si vide, on déduit automatiquement.
      */
     String field() default "";
+
+    /**
+     * Préfixe explicite (3 lettres) quand celui déduit du nom de table est déjà pris par une autre entité
+     * (ex. {@code commune} et {@code competence} donneraient tous deux {@code COM}). Vide = préfixe déduit.
+     */
+    String prefix() default "";
 }
 

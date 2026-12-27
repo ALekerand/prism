@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.codegen.AutoCodePutMerge;
 
 import com.dcspa.prism.controller.support.ReferentielEnricher;
@@ -28,17 +31,18 @@ import java.util.Optional;
 public class SieNiveauController {
 
 	private final SieNiveauService sieNiveauService;
+	private final CentreAccessGuard centreAccessGuard;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(sieNiveauService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(sieNiveauService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return sieNiveauService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(sieNiveauService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -46,13 +50,17 @@ public class SieNiveauController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody SieNiveau body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody SieNiveau body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body, user);
 		return ResponseEntity.status(201).body(toRow(sieNiveauService.save(body)));
 	}
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody SieNiveau body) {
+	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody SieNiveau body,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(sieNiveauService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(body, user);
 		Optional<SieNiveau> opt = sieNiveauService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -63,7 +71,8 @@ public class SieNiveauController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(sieNiveauService.findById(id).orElse(null), user);
 		sieNiveauService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

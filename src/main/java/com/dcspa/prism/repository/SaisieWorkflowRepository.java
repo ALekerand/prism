@@ -13,4 +13,6 @@ public interface SaisieWorkflowRepository extends BaseRepository<SaisieWorkflow,
 	List<SaisieWorkflow> findByResourcePathAndRecordIdIn(String resourcePath, Collection<Integer> recordIds);
 
 	List<SaisieWorkflow> findByStatut(SaisieWorkflowStatus statut);
+
+	List<SaisieWorkflow> findByStatutIn(Collection<SaisieWorkflowStatus> statuts);
 }

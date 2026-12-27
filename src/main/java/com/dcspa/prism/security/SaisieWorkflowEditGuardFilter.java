@@ -42,7 +42,7 @@ public class SaisieWorkflowEditGuardFilter extends OncePerRequestFilter {
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 		response.getWriter()
-				.write("{\"message\":\"Modification impossible : la donnée est soumise ou validée.\"}");
+				.write("{\"message\":\"Modification impossible : la donnée est soumise, validée, ou renvoyée à son auteur pour correction.\"}");
 	}
 
 	private RecordRef editableRecordRef(HttpServletRequest request) {

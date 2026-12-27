@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 @Setter
 @Entity
 @Table(name = "ressource_financiere_materiel")
-public class RessourceFinanciereMateriel {
+public class RessourceFinanciereMateriel implements CentreRattache {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ID_RESSOURCE_FINANCIERE", nullable = false)

@@ -84,10 +84,17 @@ public final class SaisieWorkflowQueueTabResolver {
 		return SaisieWorkflowListTab.EN_COURS;
 	}
 
+	/**
+	 * Conseiller pur : toute fiche qui lui parvient le concerne (le portefeuille est appliqué en amont par les
+	 * listes et {@link SaisieWorkflowVisibilityRules}) ; un remplaçant reprend ainsi les fiches de son prédécesseur.
+	 */
 	private static boolean concernsConseiller(SaisieWorkflow workflow, AuthUser user) {
 		String me = username(user);
 		if (me == null) {
 			return false;
+		}
+		if (!actsAsValidator(user)) {
+			return true;
 		}
 		if (Objects.equals(me, workflow.getProprietaire()) || Objects.equals(me, workflow.getSoumisPar())) {
 			return true;

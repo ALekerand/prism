@@ -42,8 +42,9 @@ public class PromoteurUpsertService {
         Promoteur promoteur = new Promoteur();
         // Le code est généré côté backend (AutoCodeEntityListener).
         promoteur.setCodePromoteur(null);
-        // Le libellé devient optionnel ; on garde la valeur seulement si elle est vraiment fournie.
-        promoteur.setLibellePromoteur(normalize(request.getLibellePromoteur()));
+        // Libellé facultatif à la saisie : à défaut, il est déduit de la personne (« Prénom NOM » ou dénomination)
+        // pour que listes et sélecteurs affichent un nom plutôt que le code technique.
+        promoteur.setLibellePromoteur(libelleOrDerived(request));
         promoteur.setTypePromoteur(request.getTypePromoteur());
         promoteur = promoteurRepository.save(promoteur);
 
@@ -64,7 +65,8 @@ public class PromoteurUpsertService {
         physique.setPromoteur(promoteur);
         physique.setCodePromoteur(promoteur.getCodePromoteur());
         physique.setLibellePromoteur(promoteur.getLibellePromoteur());
-        physique.setLibellePersonnePhysique(trim(payload.getLibellePersonnePhysique()));
+        String libellePhysique = trim(payload.getLibellePersonnePhysique());
+        physique.setLibellePersonnePhysique(libellePhysique != null ? libellePhysique : fullName(payload.getPrenom(), payload.getNom()));
         physique.setNom(trim(payload.getNom()));
         physique.setPrenom(trim(payload.getPrenom()));
         physique.setContact(trim(payload.getContact()));
@@ -103,6 +105,48 @@ public class PromoteurUpsertService {
         morale.setMail(payload.getMail());
         morale.setTypePersonneMorale(type);
         personnemoraleRepository.save(morale);
+    }
+
+    /** Longueur de LIBELLE_PROMOTEUR / LIBELLE_PERSONNE_PHYSIQUE. */
+    private static final int LIBELLE_MAX = 100;
+
+    static String libelleOrDerived(PromoteurUpsertRequest request) {
+        String value = rawLibelleOrDerived(request);
+        return value != null && value.length() > LIBELLE_MAX ? value.substring(0, LIBELLE_MAX) : value;
+    }
+
+    private static String rawLibelleOrDerived(PromoteurUpsertRequest request) {
+        String given = normalizeStatic(request.getLibellePromoteur());
+        if (given != null) {
+            return given;
+        }
+        if (request.getTypePromoteur() == TypePromoteur.PHYSIQUE && request.getPersonnePhysique() != null) {
+            PromoteurUpsertRequest.PersonnePhysiquePayload p = request.getPersonnePhysique();
+            String libelle = normalizeStatic(p.getLibellePersonnePhysique());
+            return libelle != null ? libelle : fullName(p.getPrenom(), p.getNom());
+        }
+        if (request.getTypePromoteur() == TypePromoteur.MORALE && request.getPersonneMorale() != null) {
+            return normalizeStatic(request.getPersonneMorale().getDenomination());
+        }
+        return null;
+    }
+
+    static String fullName(String prenom, String nom) {
+        String p = normalizeStatic(prenom);
+        String n = normalizeStatic(nom);
+        if (p == null && n == null) {
+            return null;
+        }
+        String full = p == null ? n : n == null ? p : p + " " + n;
+        return full.length() > LIBELLE_MAX ? full.substring(0, LIBELLE_MAX) : full;
+    }
+
+    private static String normalizeStatic(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private String normalize(String value) {

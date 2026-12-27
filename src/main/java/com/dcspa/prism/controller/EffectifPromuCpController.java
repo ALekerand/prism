@@ -61,7 +61,7 @@ public class EffectifPromuCpController {
 	public ResponseEntity<Map<String, Object>> create(
 			@RequestBody EffectifPromuCp body,
 			@AuthenticationPrincipal AuthUser user) {
-		EffectifPromuCp saved = effectifPromuCpService.save(body);
+		EffectifPromuCp saved = effectifPromuCpService.save(body, user);
 		effectifWorkflow.claimAfterCreate(WORKFLOW_RESOURCE, saved.getId(), user);
 		Map<String, Object> row = toRow(saved);
 		effectifWorkflow.enrichRows(WORKFLOW_RESOURCE, List.of(row), user);
@@ -70,20 +70,24 @@ public class EffectifPromuCpController {
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody EffectifPromuCp body) {
+	public ResponseEntity<Map<String, Object>> update(
+			@PathVariable Integer id,
+			@RequestBody EffectifPromuCp body,
+			@AuthenticationPrincipal AuthUser user) {
 		Optional<EffectifPromuCp> opt = effectifPromuCpService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
-		return ResponseEntity.ok(toRow(effectifPromuCpService.save(body)));
+		return ResponseEntity.ok(toRow(effectifPromuCpService.save(body, user)));
 	}
 
+	@Transactional
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
 		effectifWorkflow.purgeOnDelete(WORKFLOW_RESOURCE, id);
-		effectifPromuCpService.deleteById(id);
+		effectifPromuCpService.deleteById(id, user);
 		return ResponseEntity.noContent().build();
 	}
 

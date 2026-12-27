@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.dto.LiaisonCatalogSyncRequest;
 import com.dcspa.prism.entity.RessourceFinanciereMateriel;
@@ -28,19 +31,20 @@ import java.util.Optional;
 public class RessourceFinanciereMaterielController {
 
 	private final RessourceFinanciereMaterielService ressourceFinanciereMaterielService;
+	private final CentreAccessGuard centreAccessGuard;
 	private final CentreLiaisonSyncService centreLiaisonSyncService;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
 		return ResponseEntity.ok(
-				ressourceFinanciereMaterielService.findAll().stream().map(this::toRow).toList());
+				centreAccessGuard.filterReadable(ressourceFinanciereMaterielService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return ressourceFinanciereMaterielService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(ressourceFinanciereMaterielService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -48,13 +52,15 @@ public class RessourceFinanciereMaterielController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody RessourceFinanciereMateriel body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody RessourceFinanciereMateriel body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body, user);
 		return ResponseEntity.status(201).body(toRow(ressourceFinanciereMaterielService.save(body)));
 	}
 
 	@Transactional
 	@PostMapping("/sync")
-	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request) {
+	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		centreLiaisonSyncService.syncRessourceFinanciereMateriel(request);
 		return ResponseEntity.noContent().build();
 	}
@@ -62,7 +68,10 @@ public class RessourceFinanciereMaterielController {
 	@Transactional
 	@PutMapping("/{id}")
 	public ResponseEntity<Map<String, Object>> update(
-			@PathVariable Integer id, @RequestBody RessourceFinanciereMateriel body) {
+			@PathVariable Integer id, @RequestBody RessourceFinanciereMateriel body,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(ressourceFinanciereMaterielService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(body, user);
 		Optional<RessourceFinanciereMateriel> opt = ressourceFinanciereMaterielService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -72,7 +81,8 @@ public class RessourceFinanciereMaterielController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(ressourceFinanciereMaterielService.findById(id).orElse(null), user);
 		ressourceFinanciereMaterielService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

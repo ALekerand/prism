@@ -63,6 +63,7 @@ import java.util.Optional;
 public class CpService {
 
 	private final CpRepository cpRepository;
+	private final CentreDeletionService centreDeletionService;
 	private final CentreRepository centreRepository;
 	private final CentreService centreService;
 	private final PromoteurUpsertService promoteurUpsertService;
@@ -156,11 +157,11 @@ public class CpService {
 		circonscriptionWriteGuard.prepareCentreCreatePayload(c, authUser);
 		Promoteur promoteur = promoteurUpsertService.resolveOrCreate(req.getPromoteur());
 
-		LocaliteDImplantation localite = localiteRepository.findById(Objects.requireNonNull(c.getLocaliteId(), "localiteId est obligatoire"))
+		LocaliteDImplantation localite = localiteRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getLocaliteId(), "localiteId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Localite introuvable: " + c.getLocaliteId()));
-		Iep iep = iepRepository.findById(Objects.requireNonNull(c.getIepId(), "iepId est obligatoire"))
+		Iep iep = iepRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getIepId(), "iepId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("IEP introuvable: " + c.getIepId()));
-		Naturecentre nature = naturecentreRepository.findById(Objects.requireNonNull(c.getNatureCentreId(), "natureCentreId est obligatoire"))
+		Naturecentre nature = naturecentreRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getNatureCentreId(), "natureCentreId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Nature centre introuvable: " + c.getNatureCentreId()));
 
 		Periodicite periodicite = null;
@@ -181,7 +182,7 @@ public class CpService {
 		centre.setIdPromoteur(promoteur);
 		centre.setIdPeriodicite(periodicite);
 		centre.setIdAutoriteAutorisation(autorite);
-		centre.setCodeCentre(c.getCodeCentre());
+		centre.setCodeCentre(com.dcspa.prism.support.CentreCodeUniqueness.requireAvailable(centreRepository, c.getCodeCentre()));
 		centre.setAutorisation(c.getAutorisation());
 		centre.setEncadreurNonMena(c.getEncadreurNonMena());
 		centre.setEncadrerParMena(c.getEncadrerParMena());
@@ -278,8 +279,7 @@ public class CpService {
 		if (!isCpWithinCirconscription(id, authUser)) {
 			return false;
 		}
-		cpRepository.deleteById(id);
-		return true;
+		return centreDeletionService.deleteCentre(CentreDeletionService.Kind.CP, id);
 	}
 
 	private Specification<Cp> combineCpScope(CpListFilter filter, AuthUser authUser) {

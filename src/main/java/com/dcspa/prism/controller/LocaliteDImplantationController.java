@@ -10,6 +10,7 @@ import com.dcspa.prism.repository.CommuneRepository;
 import com.dcspa.prism.repository.MilieuImplantationRepository;
 import com.dcspa.prism.repository.SousPrefectureRepository;
 import com.dcspa.prism.service.LocaliteDImplantationService;
+import com.dcspa.prism.service.GeoReferentielRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ public class LocaliteDImplantationController {
 	private final SousPrefectureRepository sousPrefectureRepository;
 	private final MilieuImplantationRepository milieuImplantationRepository;
 	private final CommuneRepository communeRepository;
+	private final GeoReferentielRules geoReferentielRules;
 
 	@Transactional(readOnly = true)
 	@GetMapping
@@ -59,7 +61,7 @@ public class LocaliteDImplantationController {
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody LocaliteDImplantationRequest req) {
 		LocaliteDImplantation entity = new LocaliteDImplantation();
-		applyRequest(entity, req);
+		applyRequest(entity, req, null);
 		return ResponseEntity.status(201).body(toLocaliteRow(localiteDImplantationService.save(entity)));
 	}
 
@@ -70,12 +72,13 @@ public class LocaliteDImplantationController {
 		if (existing == null) {
 			return ResponseEntity.notFound().build();
 		}
-		applyRequest(existing, req);
+		applyRequest(existing, req, id);
 		return ResponseEntity.ok(toLocaliteRow(localiteDImplantationService.save(existing)));
 	}
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertLocaliteSupprimable(id);
 		localiteDImplantationService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}
@@ -91,7 +94,7 @@ public class LocaliteDImplantationController {
 		return m;
 	}
 
-	private void applyRequest(LocaliteDImplantation entity, LocaliteDImplantationRequest req) {
+	private void applyRequest(LocaliteDImplantation entity, LocaliteDImplantationRequest req, Integer idLocalite) {
 		if (req == null) {
 			throw new IllegalArgumentException("Requête obligatoire");
 		}
@@ -115,6 +118,9 @@ public class LocaliteDImplantationController {
 		entity.setIdSousPrefecture(sp);
 		entity.setIdMilieuImplentation(mi);
 		entity.setIdCommune(c);
-		entity.setNomLocalite(req.getNomLocalite());
+		// Nom obligatoire, sans doublon dans la sous-préfecture, département couvert par une DRENA,
+		// et centres existants toujours cohérents si la sous-préfecture change.
+		entity.setNomLocalite(geoReferentielRules.validateLocalite(idLocalite, req.getNomLocalite(), sp.getId()));
+		geoReferentielRules.assertCommuneDeLaSousPrefecture(req.getIdCommune(), sp.getId());
 	}
 }

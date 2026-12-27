@@ -24,8 +24,8 @@ final class CentreSupplementalFields {
         centre.setTotalHommes(hommes);
         centre.setTotalFemmes(femmes);
         centre.setTotalApprenants(NumericSanitizer.totalApprenantsFromGenres(hommes, femmes));
-        centre.setLatitudeGps(trimToNull(payload.getLatitudeGps()));
-        centre.setLongitudeGps(trimToNull(payload.getLongitudeGps()));
+        centre.setLatitudeGps(gps(payload.getLatitudeGps(), "latitude", 90));
+        centre.setLongitudeGps(gps(payload.getLongitudeGps(), "longitude", 180));
         centre.setGpsValide(payload.getGpsValide());
         centre.setStructurePartenaire(trimToNull(payload.getStructurePartenaire()));
         centre.setNomPartenaire(trimToNull(payload.getNomPartenaire()));
@@ -102,8 +102,8 @@ final class CentreSupplementalFields {
         alpha.setTotalHommes(hommes);
         alpha.setTotalFemmes(femmes);
         alpha.setTotalApprenants(NumericSanitizer.totalApprenantsFromGenres(hommes, femmes));
-        alpha.setLatitudeGps(trimToNull(req.getLatitudeGps()));
-        alpha.setLongitudeGps(trimToNull(req.getLongitudeGps()));
+        alpha.setLatitudeGps(gps(req.getLatitudeGps(), "latitude", 90));
+        alpha.setLongitudeGps(gps(req.getLongitudeGps(), "longitude", 180));
         alpha.setGpsValide(req.getGpsValide());
         alpha.setStructurePartenaire(trimToNull(req.getStructurePartenaire()));
         alpha.setNomPartenaire(trimToNull(req.getNomPartenaire()));
@@ -115,8 +115,8 @@ final class CentreSupplementalFields {
         cp.setTotalHommes(hommes);
         cp.setTotalFemmes(femmes);
         cp.setTotalApprenants(NumericSanitizer.totalApprenantsFromGenres(hommes, femmes));
-        cp.setLatitudeGps(trimToNull(req.getLatitudeGps()));
-        cp.setLongitudeGps(trimToNull(req.getLongitudeGps()));
+        cp.setLatitudeGps(gps(req.getLatitudeGps(), "latitude", 90));
+        cp.setLongitudeGps(gps(req.getLongitudeGps(), "longitude", 180));
         cp.setGpsValide(req.getGpsValide());
         cp.setStructurePartenaire(trimToNull(req.getStructurePartenaire()));
         cp.setNomPartenaire(trimToNull(req.getNomPartenaire()));
@@ -128,8 +128,8 @@ final class CentreSupplementalFields {
         cec.setTotalHommes(hommes);
         cec.setTotalFemmes(femmes);
         cec.setTotalApprenants(NumericSanitizer.totalApprenantsFromGenres(hommes, femmes));
-        cec.setLatitudeGps(trimToNull(req.getLatitudeGps()));
-        cec.setLongitudeGps(trimToNull(req.getLongitudeGps()));
+        cec.setLatitudeGps(gps(req.getLatitudeGps(), "latitude", 90));
+        cec.setLongitudeGps(gps(req.getLongitudeGps(), "longitude", 180));
         cec.setGpsValide(req.getGpsValide());
         cec.setStructurePartenaire(trimToNull(req.getStructurePartenaire()));
         cec.setNomPartenaire(trimToNull(req.getNomPartenaire()));
@@ -141,8 +141,8 @@ final class CentreSupplementalFields {
         sie.setTotalHommes(hommes);
         sie.setTotalFemmes(femmes);
         sie.setTotalApprenants(NumericSanitizer.totalApprenantsFromGenres(hommes, femmes));
-        sie.setLatitudeGps(trimToNull(req.getLatitudeGps()));
-        sie.setLongitudeGps(trimToNull(req.getLongitudeGps()));
+        sie.setLatitudeGps(gps(req.getLatitudeGps(), "latitude", 90));
+        sie.setLongitudeGps(gps(req.getLongitudeGps(), "longitude", 180));
         sie.setGpsValide(req.getGpsValide());
         sie.setStructurePartenaire(trimToNull(req.getStructurePartenaire()));
         sie.setNomPartenaire(trimToNull(req.getNomPartenaire()));
@@ -198,5 +198,26 @@ final class CentreSupplementalFields {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * Coordonnée GPS en degrés décimaux (virgule acceptée) : rejette une saisie non numérique ou hors plage
+     * qui fausserait la carte et les contrôles de cohérence.
+     */
+    static String gps(String raw, String nom, double max) {
+        String v = trimToNull(raw);
+        if (v == null) {
+            return null;
+        }
+        double d;
+        try {
+            d = Double.parseDouble(v.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("La " + nom + " GPS doit être un nombre en degrés décimaux (ex. 5.3485) : « " + v + " ».");
+        }
+        if (Double.isNaN(d) || Math.abs(d) > max) {
+            throw new IllegalArgumentException("La " + nom + " GPS doit être comprise entre -" + (int) max + " et " + (int) max + " : « " + v + " ».");
+        }
+        return v;
     }
 }

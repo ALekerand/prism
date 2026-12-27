@@ -183,6 +183,14 @@ public class PersonnelAdminService {
         };
     }
 
+    /** Centre de rattachement d'un personnel (contrôle de périmètre avant modification / suppression). */
+    @Transactional(readOnly = true)
+    public Integer centreIdOfPersonnel(Integer id) {
+        Personnel p = personnelRepository.findById(id.longValue())
+                .orElseThrow(() -> new IllegalArgumentException("Personnel introuvable: " + id));
+        return p.getIdCentre() == null ? null : p.getIdCentre().getId();
+    }
+
     @Transactional
     public PersonnelAdminResponse create(PersonnelAdminRequest r) {
         Personnel p = new Personnel();
@@ -205,6 +213,9 @@ public class PersonnelAdminService {
     @Transactional
     public void delete(Integer id) {
         if (id == null) return;
+        // Le lien diplôme appartient au personnel (créé par syncDiplome) : sans cette suppression, la contrainte
+        // diplome_personnel → personnel bloquait toute suppression d'un personnel ayant un diplôme.
+        diplomePersonnelRepository.deleteByIdPersonnel_Id(id);
         personnelRepository.deleteById(id.longValue());
     }
 

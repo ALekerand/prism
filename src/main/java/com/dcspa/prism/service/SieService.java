@@ -65,6 +65,7 @@ import java.util.Optional;
 public class SieService {
 
 	private final SieRepository sieRepository;
+	private final CentreDeletionService centreDeletionService;
 	private final CentreRepository centreRepository;
 	private final CentreService centreService;
 	private final PromoteurUpsertService promoteurUpsertService;
@@ -159,11 +160,11 @@ public class SieService {
 		circonscriptionWriteGuard.prepareCentreCreatePayload(c, authUser);
 		Promoteur promoteur = promoteurUpsertService.resolveOrCreate(req.getPromoteur());
 
-		LocaliteDImplantation localite = localiteRepository.findById(Objects.requireNonNull(c.getLocaliteId(), "localiteId est obligatoire"))
+		LocaliteDImplantation localite = localiteRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getLocaliteId(), "localiteId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Localite introuvable: " + c.getLocaliteId()));
-		Iep iep = iepRepository.findById(Objects.requireNonNull(c.getIepId(), "iepId est obligatoire"))
+		Iep iep = iepRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getIepId(), "iepId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("IEP introuvable: " + c.getIepId()));
-		Naturecentre nature = naturecentreRepository.findById(Objects.requireNonNull(c.getNatureCentreId(), "natureCentreId est obligatoire"))
+		Naturecentre nature = naturecentreRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getNatureCentreId(), "natureCentreId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Nature centre introuvable: " + c.getNatureCentreId()));
 
 		Periodicite periodicite = null;
@@ -184,7 +185,7 @@ public class SieService {
 		centre.setIdPromoteur(promoteur);
 		centre.setIdPeriodicite(periodicite);
 		centre.setIdAutoriteAutorisation(autorite);
-		centre.setCodeCentre(c.getCodeCentre());
+		centre.setCodeCentre(com.dcspa.prism.support.CentreCodeUniqueness.requireAvailable(centreRepository, c.getCodeCentre()));
 		centre.setAutorisation(c.getAutorisation());
 		centre.setEncadreurNonMena(c.getEncadreurNonMena());
 		centre.setEncadrerParMena(c.getEncadrerParMena());
@@ -285,8 +286,7 @@ public class SieService {
 		if (!isSieWithinCirconscription(id, authUser)) {
 			return false;
 		}
-		sieRepository.deleteById(id);
-		return true;
+		return centreDeletionService.deleteCentre(CentreDeletionService.Kind.SIE, id);
 	}
 
 	private Specification<Sie> combineSieScope(SieListFilter filter, AuthUser authUser) {
@@ -517,7 +517,7 @@ public class SieService {
 	}
 
 	private TypeSie resolveTypeSie(Integer typeSieId) {
-		return typeSieRepository.findById(Objects.requireNonNull(typeSieId, "typeSieId est obligatoire"))
+		return typeSieRepository.findById(com.dcspa.prism.support.RequiredField.require(typeSieId, "typeSieId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Type SIE introuvable: " + typeSieId));
 	}
 

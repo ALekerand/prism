@@ -4,6 +4,7 @@ import com.dcspa.prism.dto.LangueLiaisonSyncRequest;
 import com.dcspa.prism.dto.LiaisonCatalogSyncRequest;
 import com.dcspa.prism.dto.LiaisonCatalogUpdateRequest;
 import com.dcspa.prism.entity.Centre;
+import com.dcspa.prism.entity.CentreRattache;
 import com.dcspa.prism.entity.Competence;
 import com.dcspa.prism.entity.CompetenceCentre;
 import com.dcspa.prism.entity.Designation;
@@ -64,6 +65,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncDifficulteAlpha(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), difficulteAlphaRepository::findById);
 		deleteIntegerIds(difficulteAlphaRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			Difficulte difficulte = difficulteRepository.findById(catalogId)
@@ -79,6 +81,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncImpactAlpha(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), impactAlphaRepository::findById);
 		deleteIntegerIds(impactAlphaRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			Impact impact = impactRepository.findById(catalogId)
@@ -94,6 +97,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncCompetenceCentre(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), competenceCentreRepository::findById);
 		deleteIntegerIds(competenceCentreRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			Competence competence = competenceRepository.findById(catalogId)
@@ -108,6 +112,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncInfrastructureCentre(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), infrastructureCentreRepository::findById);
 		deleteIntegerIds(infrastructureCentreRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			Infrastructure infrastructure = infrastructureRepository.findById(catalogId)
@@ -124,6 +129,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncRessourceFinanciereMateriel(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), id -> ressourceFinanciereMaterielRepository.findById(id.longValue()));
 		deleteLongIds(ressourceFinanciereMaterielRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			Designation designation = designationRepository.findById(catalogId)
@@ -139,6 +145,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncMaterielAlpha(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), materielAlphaRepository::findById);
 		deleteIntegerIds(materielAlphaRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			MaterielsPedagogique mp = materielsPedagogiqueRepository.findById(catalogId)
@@ -155,6 +162,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncSupportDidactiqueAlpha(LiaisonCatalogSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, liaisonIds(req), supportDidactiqueAlphaRepository::findById);
 		deleteIntegerIds(supportDidactiqueAlphaRepository::deleteById, req.getDeleteLiaisonIds());
 		for (Integer catalogId : safeIds(req.getCreateCatalogIds())) {
 			SupportDidactique sd = supportDidactiqueRepository.findById(catalogId)
@@ -171,6 +179,7 @@ public class CentreLiaisonSyncService {
 	@Transactional
 	public void syncLangueApprentissage(LangueLiaisonSyncRequest req) {
 		Centre centre = requireCentre(req.getIdCentre());
+		assertLiaisonsOfCentre(centre, req.getDeleteLiaisonIds(), langueApprentissageRepository::findById);
 		deleteIntegerIds(langueApprentissageRepository::deleteById, req.getDeleteLiaisonIds());
 		for (String label : safeLabels(req.getCreateLabels())) {
 			LangueApprentissage row = new LangueApprentissage();
@@ -333,6 +342,36 @@ public class CentreLiaisonSyncService {
 						supportDidactiqueAlphaRepository.save(row);
 					});
 		}
+	}
+
+	/** Liaisons supprimées / modifiées : elles doivent appartenir au centre de la requête. */
+	private static <E extends CentreRattache> void assertLiaisonsOfCentre(
+			Centre centre, java.util.Collection<Integer> ids, java.util.function.Function<Integer, java.util.Optional<E>> find) {
+		if (ids == null) {
+			return;
+		}
+		for (Integer id : ids) {
+			if (id == null) {
+				continue;
+			}
+			find.apply(id).ifPresent(row -> {
+				Centre c = CentreRattache.centreOf(row);
+				if (c == null || !Objects.equals(c.getId(), centre.getId())) {
+					throw new IllegalArgumentException("La liaison " + id + " n'appartient pas à ce centre.");
+				}
+			});
+		}
+	}
+
+	private static java.util.List<Integer> liaisonIds(LiaisonCatalogSyncRequest req) {
+		java.util.List<Integer> ids = new java.util.ArrayList<>();
+		if (req.getDeleteLiaisonIds() != null) {
+			ids.addAll(req.getDeleteLiaisonIds());
+		}
+		for (LiaisonCatalogUpdateRequest u : safeUpdates(req)) {
+			ids.add(u.getLiaisonId());
+		}
+		return ids;
 	}
 
 	private Centre requireCentre(Integer idCentre) {

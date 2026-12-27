@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.dto.LiaisonCatalogSyncRequest;
 import com.dcspa.prism.entity.DifficulteAlpha;
@@ -28,18 +31,19 @@ import java.util.Optional;
 public class DifficulteAlphaController {
 
 	private final DifficulteAlphaService difficulteAlphaService;
+	private final CentreAccessGuard centreAccessGuard;
 	private final CentreLiaisonSyncService centreLiaisonSyncService;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(difficulteAlphaService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(difficulteAlphaService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return difficulteAlphaService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(difficulteAlphaService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -47,20 +51,25 @@ public class DifficulteAlphaController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody DifficulteAlpha body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody DifficulteAlpha body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body, user);
 		return ResponseEntity.status(201).body(toRow(difficulteAlphaService.save(body)));
 	}
 
 	@Transactional
 	@PostMapping("/sync")
-	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request) {
+	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		centreLiaisonSyncService.syncDifficulteAlpha(request);
 		return ResponseEntity.noContent().build();
 	}
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody DifficulteAlpha body) {
+	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody DifficulteAlpha body,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(difficulteAlphaService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(body, user);
 		Optional<DifficulteAlpha> opt = difficulteAlphaService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -70,7 +79,8 @@ public class DifficulteAlphaController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(difficulteAlphaService.findById(id).orElse(null), user);
 		difficulteAlphaService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

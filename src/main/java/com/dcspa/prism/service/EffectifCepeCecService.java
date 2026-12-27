@@ -22,7 +22,10 @@ public class EffectifCepeCecService {
 	public Optional<EffectifCepeCec> findById(Integer id) { return repository.findById(id); }
 
 	@Transactional
-	public EffectifCepeCec save(EffectifCepeCec entity) { return repository.save(entity); }
+	public EffectifCepeCec save(EffectifCepeCec entity) {
+		com.dcspa.prism.service.effectif.EffectifEntityCoherence.applyAndValidate(entity);
+		return repository.save(entity);
+	}
 
 	@Transactional
 	public void deleteById(Integer id) { repository.deleteById(id); }

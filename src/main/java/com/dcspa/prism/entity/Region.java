@@ -1,6 +1,10 @@
 package com.dcspa.prism.entity;
 
+import com.dcspa.prism.codegen.AutoCode;
+import com.dcspa.prism.codegen.AutoCodeEntityListener;
+
 import jakarta.persistence.Column;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,6 +17,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
+@AutoCode(field = "codeRegion", prefix = "REG")
+@EntityListeners(AutoCodeEntityListener.class)
 @Table(name = "region")
 public class Region {
     @Id

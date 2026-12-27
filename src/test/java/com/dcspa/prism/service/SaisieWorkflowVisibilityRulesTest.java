@@ -38,14 +38,20 @@ class SaisieWorkflowVisibilityRulesTest {
 	}
 
 	@Test
-	void conseillerVoitSesSaisiesEtBrouillonSansProprietaire() {
+	void conseillerVoitSesSaisiesEtCellesDesCentresNonAttribuesDeSonIep() {
 		AuthUser c = user("alice", "CONSEILLER");
 		Assertions.assertTrue(
 				SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(c, "SOUMIS", "alice", null, 10, null));
 		Assertions.assertTrue(
 				SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(c, "BROUILLON", null, null, 10, null));
-		Assertions.assertFalse(
+		// Centre non attribué (auteur inconnu) de son IEP : visible.
+		Assertions.assertTrue(
 				SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(c, "SOUMIS", "bob", "bob", 10, null));
+		Assertions.assertTrue(
+				SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(c, "RETOURNE", "bob", "bob", 10, null));
+		// Autre IEP : invisible.
+		Assertions.assertFalse(
+				SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(c, "SOUMIS", "bob", "bob", 99, null));
 	}
 
 	@Test

@@ -91,6 +91,7 @@ public class MenuContextDashboardService {
 	private final SieRepository sieRepository;
 	private final PersonnelRepository personnelRepository;
 	private final PromoteurRepository promoteurRepository;
+	private final jakarta.persistence.EntityManager entityManager;
 	private final VisiteRepository visiteRepository;
 	private final ControleRepository controleRepository;
 	private final EvaluationRepository evaluationRepository;
@@ -215,19 +216,35 @@ public class MenuContextDashboardService {
 
 	private record PromoteurScopeStats(long total, long physiques, long morales) {}
 
+	/**
+	 * Promoteurs distincts des centres du périmètre, par type, en une requête d'agrégation.
+	 * (Auparavant : chargement de tous les centres puis de chaque promoteur, ~2 s en vue nationale.)
+	 */
 	private PromoteurScopeStats countPromoteursInScope(CirconscriptionAttachement att, AuthUser user) {
 		Specification<Centre> centreScope = ownCentreStats(att, user);
-		List<Centre> centres = centreRepository.findAll(centreScope);
-		List<Promoteur> promoteurs = centres.stream()
-				.map(Centre::getIdPromoteur)
-				.filter(Objects::nonNull)
-				.collect(Collectors.toMap(Promoteur::getId, p -> p, (a, b) -> a))
-				.values()
-				.stream()
-				.toList();
-		long physiques = promoteurs.stream().filter(p -> p.getTypePromoteur() == TypePromoteur.PHYSIQUE).count();
-		long morales = promoteurs.stream().filter(p -> p.getTypePromoteur() == TypePromoteur.MORALE).count();
-		return new PromoteurScopeStats(promoteurs.size(), physiques, morales);
+		var cb = entityManager.getCriteriaBuilder();
+		var query = cb.createQuery(Object[].class);
+		var centre = query.from(Centre.class);
+		var promoteur = centre.join("idPromoteur");
+		var scope = centreScope == null ? null : centreScope.toPredicate(centre, query, cb);
+		query.multiselect(promoteur.get("typePromoteur"), cb.countDistinct(promoteur));
+		if (scope != null) {
+			query.where(scope);
+		}
+		query.groupBy(promoteur.get("typePromoteur"));
+		long total = 0;
+		long physiques = 0;
+		long morales = 0;
+		for (Object[] row : entityManager.createQuery(query).getResultList()) {
+			long n = ((Number) row[1]).longValue();
+			total += n;
+			if (row[0] == TypePromoteur.PHYSIQUE) {
+				physiques = n;
+			} else if (row[0] == TypePromoteur.MORALE) {
+				morales = n;
+			}
+		}
+		return new PromoteurScopeStats(total, physiques, morales);
 	}
 
 	private List<Map<String, Object>> personnelCardsFromMap(Map<String, Object> raw) {

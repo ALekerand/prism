@@ -60,13 +60,7 @@ public class AppUserAdminService {
     private final CirconscriptionResolver circonscriptionResolver;
     private final DrenaDepartementRepository drenaDepartementRepository;
     private final AuthUserCache authUserCache;
-
-    private static final Set<String> SCOPED_ROLE_CODES = Set.of(
-            "CONSEILLER",
-            "COORDONNATEUR",
-            "SUPERVISEUR",
-            "IEPP"
-    );
+    private final com.dcspa.prism.repository.CentreRepository centreRepository;
 
     @Transactional(readOnly = true)
     public Page<AppUserAdminResponse> findAllWithRoles(
@@ -113,7 +107,11 @@ public class AppUserAdminService {
             throw new IllegalArgumentException("Un ou plusieurs rôles sont introuvables");
         }
 
+        Integer ancienneIep = user.getIdIep() == null ? null : user.getIdIep().getId();
+        boolean etaitConseiller = user.getRoles().stream().anyMatch(r -> "CONSEILLER".equals(r.getCodeRole()));
         user.setRoles(roles);
+        validateScopeForRoles(roles, user);
+        assertNoOrphanPortefeuille(user, ancienneIep, etaitConseiller, null);
         appUserRepository.save(user);
     }
 
@@ -166,6 +164,11 @@ public class AppUserAdminService {
             throw new IllegalArgumentException("username existe déjà");
         }
 
+        Integer ancienneIep = u.getIdIep() == null ? null : u.getIdIep().getId();
+        boolean etaitConseiller = u.getRoles().stream().anyMatch(r -> "CONSEILLER".equals(r.getCodeRole()));
+        if (!Objects.equals(u.getUsername(), username)) {
+            assertNoOrphanPortefeuille(u, ancienneIep, etaitConseiller, "changer son identifiant");
+        }
         u.setUsername(username);
         u.setEmail(request.getEmail());
         u.setActif(Boolean.TRUE.equals(request.getActif()));
@@ -184,6 +187,7 @@ public class AppUserAdminService {
         applyScope(u, request);
         applyIdentity(u, request);
         validateScopeForRoles(u.getRoles(), u);
+        assertNoOrphanPortefeuille(u, ancienneIep, etaitConseiller, null);
         assertUpsertWithinViewerScope(u, authUser);
 
         return toDto(appUserRepository.save(u));
@@ -202,6 +206,8 @@ public class AppUserAdminService {
         }
         AppUser user = existing.get();
         assertUserVisible(user, authUser);
+        assertNoOrphanPortefeuille(user, user.getIdIep() == null ? null : user.getIdIep().getId(),
+                user.getRoles().stream().anyMatch(r -> "CONSEILLER".equals(r.getCodeRole())), "supprimer son compte");
         // Charger puis vider le côté propriétaire du ManyToMany pour supprimer les lignes de user_role
         // avant DELETE sur app_user (deleteById seul peut laisser le join et violer la FK MySQL).
         user.getRoles().clear();
@@ -267,28 +273,90 @@ public class AppUserAdminService {
                 .orElseThrow(() -> new IllegalArgumentException(label + " introuvable: " + id));
     }
 
-    private void validateScopeForRoles(Set<AppRole> roles, AppUser user) {
-        boolean needsScope = roles.stream()
-                .map(AppRole::getCodeRole)
-                .filter(Objects::nonNull)
-                .anyMatch(SCOPED_ROLE_CODES::contains);
-        if (!needsScope) {
+    /** Rôles rattachés à une IEP : la DRENA est déduite de l'IEP. */
+    private static final Set<String> IEP_ROLE_CODES = Set.of("CONSEILLER", "COORDONNATEUR", "IEPP");
+
+    /**
+     * Zone de l'utilisateur alignée sur celle des centres (décision 2026-12-28) : les centres sont rattachés à une
+     * IEP (elle-même dans une DRENA), le périmètre d'un utilisateur doit donc l'être aussi.
+     * <ul>
+     *   <li>Conseiller / coordonnateur / IEPP : IEP obligatoire ; DRENA déduite de l'IEP ; région et département,
+     *   s'ils sont indiqués, doivent contenir cette DRENA.</li>
+     *   <li>Superviseur : DRENA obligatoire (déduite de l'IEP si seule l'IEP est fournie) ; une IEP indiquée doit
+     *   appartenir à cette DRENA.</li>
+     *   <li>Autres rôles (centraux) : pas de contrainte.</li>
+     * </ul>
+     */
+    void validateScopeForRoles(Set<AppRole> roles, AppUser user) {
+        Set<String> codes = new HashSet<>();
+        for (AppRole role : roles) {
+            if (role != null && role.getCodeRole() != null) {
+                codes.add(role.getCodeRole());
+            }
+        }
+        boolean iepRole = codes.stream().anyMatch(IEP_ROLE_CODES::contains);
+        boolean superviseur = codes.contains("SUPERVISEUR");
+        if (!iepRole && !superviseur) {
             return;
         }
-        if (!hasAnyScope(user)) {
-            throw new IllegalArgumentException("Une circonscription est obligatoire pour les rôles CONSEILLER, COORDONNATEUR, SUPERVISEUR et IEPP.");
+        if (iepRole) {
+            if (user.getIdIep() == null) {
+                throw new IllegalArgumentException(
+                        "L'IEP est obligatoire pour les rôles conseiller, coordonnateur et IEPP : elle détermine les centres visibles.");
+            }
+            Iep iep = ieppRepository.findById(user.getIdIep().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("IEP introuvable."));
+            user.setIdIep(iep);
+            user.setIdDrena(iep.getIdDrena());
+        } else {
+            if (user.getIdDrena() == null && user.getIdIep() != null) {
+                Iep iep = ieppRepository.findById(user.getIdIep().getId())
+                        .orElseThrow(() -> new IllegalArgumentException("IEP introuvable."));
+                user.setIdDrena(iep.getIdDrena());
+            }
+            if (user.getIdDrena() == null) {
+                throw new IllegalArgumentException(
+                        "La DRENA est obligatoire pour le rôle superviseur : elle détermine les centres visibles.");
+            }
+            if (user.getIdIep() != null) {
+                Iep iep = ieppRepository.findById(user.getIdIep().getId())
+                        .orElseThrow(() -> new IllegalArgumentException("IEP introuvable."));
+                if (iep.getIdDrena() == null || !Objects.equals(iep.getIdDrena().getId(), user.getIdDrena().getId())) {
+                    throw new IllegalArgumentException("L'IEP " + iep.getNomIep()
+                            + " n'appartient pas à la DRENA choisie.");
+                }
+            }
         }
-        boolean isIepp = roles.stream().anyMatch(role -> "IEPP".equals(role.getCodeRole()));
-        if (isIepp && user.getIdIep() == null) {
-            throw new IllegalArgumentException("Le rôle IEPP doit être rattaché à une IEPP.");
+        Integer drenaId = user.getIdDrena() == null ? null : user.getIdDrena().getId();
+        if (drenaId != null && user.getIdDepartement() != null
+                && !drenaDepartementRepository.existsByIdDrena_IdAndIdDepartement_Id(drenaId, user.getIdDepartement().getId())) {
+            throw new IllegalArgumentException("Le département choisi n'appartient pas à la DRENA de l'utilisateur.");
+        }
+        if (drenaId != null && user.getIdRegion() != null
+                && !drenaDepartementRepository.existsByIdDrena_IdAndIdDepartement_IdRegion_Id(drenaId, user.getIdRegion().getId())) {
+            throw new IllegalArgumentException("La région choisie ne correspond pas à la DRENA de l'utilisateur.");
         }
     }
 
-	private boolean hasAnyScope(AppUser user) {
-        return user.getIdRegion() != null
-                || user.getIdDrena() != null
-                || user.getIdIep() != null
-                || user.getIdDepartement() != null;
+    /**
+     * Un conseiller titulaire de centres ne change pas d'IEP, de rôle, ni n'est supprimé sans transfert préalable :
+     * ses centres deviendraient invisibles pour tous les conseillers.
+     */
+    private void assertNoOrphanPortefeuille(AppUser user, Integer ancienneIep, boolean etaitConseiller, String action) {
+        if (!etaitConseiller || ancienneIep == null || user.getUsername() == null) {
+            return;
+        }
+        boolean resteConseiller = user.getRoles().stream().anyMatch(r -> "CONSEILLER".equals(r.getCodeRole()));
+        boolean memeIep = user.getIdIep() != null && Objects.equals(user.getIdIep().getId(), ancienneIep);
+        if (action == null && resteConseiller && memeIep) {
+            return;
+        }
+        long n = centreRepository.countByIdIep_IdAndEnregistreParIgnoreCase(ancienneIep, user.getUsername());
+        if (n > 0) {
+            throw new IllegalArgumentException("Ce conseiller est titulaire de " + n + " centre(s) dans son IEP : "
+                    + "transférez son portefeuille (Administration › Portefeuilles conseillers) avant de "
+                    + (action != null ? action : "changer son IEP ou son rôle") + ".");
+        }
     }
 
     private void assertUserVisible(AppUser target, AuthUser viewer) {

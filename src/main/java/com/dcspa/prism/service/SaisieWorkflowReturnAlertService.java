@@ -42,9 +42,28 @@ public class SaisieWorkflowReturnAlertService {
 			return out;
 		}
 		List<Map<String, Object>> items = collectItems(user);
-		out.put("total", items.size());
-		out.put("items", items);
+		// Total = fiches que l'utilisateur doit lui-même corriger (badge de la cloche). Les retours « informatifs »
+		// (renvoyés au conseiller, que le coordonnateur ne peut pas corriger) restent listés mais ne comptent pas.
+		long informatifs = items.stream().filter(i -> Boolean.TRUE.equals(i.get("informatif"))).count();
+		out.put("total", items.size() - (int) informatifs);
+		out.put("informatifs", (int) informatifs);
+		out.put("items", items.size() > MAX_ITEMS ? items.subList(0, MAX_ITEMS) : items);
 		return out;
+	}
+
+	/**
+	 * Coordonnateur / IEPP : une fiche renvoyée par un supérieur repart chez les conseillers de son IEP, seuls
+	 * autorisés à la corriger avec l'auteur ({@link SaisieWorkflowService#isEditable}). L'alerte est alors une information
+	 * « Renvoyé au conseiller » : elle ne compte pas dans le badge. Si le coordonnateur est lui-même l'auteur,
+	 * c'est bien à lui de corriger.
+	 */
+	static boolean isInformationalForUser(SaisieWorkflow workflow, AuthUser user) {
+		if (user == null || workflow == null || !user.hasAnyRole("COORDONNATEUR", "IEPP")) {
+			return false;
+		}
+		String me = normalize(user.getUsername());
+		String owner = normalize(workflow.getProprietaire());
+		return owner != null && !owner.equals(me);
 	}
 
 	private boolean shouldExposeAlerts(AuthUser user) {
@@ -90,14 +109,16 @@ public class SaisieWorkflowReturnAlertService {
 				continue;
 			}
 			String capKey = scopeKey(workflow.getResourcePath(), workflow.getRecordId());
-			items.add(toItem(workflow, captionByKey.get(capKey)));
+			Map<String, Object> item = toItem(workflow, captionByKey.get(capKey));
+			item.put("informatif", isInformationalForUser(workflow, user));
+			items.add(item);
 		}
-		items.sort(Comparator.comparing(
-				(Map<String, Object> row) -> (Instant) row.get("dateDecision"),
-				Comparator.nullsLast(Comparator.reverseOrder())));
-		if (items.size() > MAX_ITEMS) {
-			return items.subList(0, MAX_ITEMS);
-		}
+		// Fiches à corriger d'abord, puis les plus récentes.
+		items.sort(Comparator
+				.comparing((Map<String, Object> row) -> Boolean.TRUE.equals(row.get("informatif")))
+				.thenComparing(
+						(Map<String, Object> row) -> (Instant) row.get("dateDecision"),
+						Comparator.nullsLast(Comparator.reverseOrder())));
 		return items;
 	}
 
@@ -127,7 +148,8 @@ public class SaisieWorkflowReturnAlertService {
 				workflow.getProprietaire(),
 				workflow.getSoumisPar(),
 				idIep,
-				idDrena);
+				idDrena,
+				scope == null ? null : scope.enregistrePar());
 	}
 
 	private Set<String> resolveSuperiorLogins(List<SaisieWorkflow> workflows) {
@@ -177,6 +199,7 @@ public class SaisieWorkflowReturnAlertService {
 			case "/api/evaluation" -> "Évaluation périodique";
 			case "/api/visite" -> "Visite conseiller";
 			case "/api/performance" -> "Performance";
+			case "/api/documents" -> "Document du centre";
 			case "/api/effectif-alpha" -> "Effectif scolarisé (Alpha)";
 			case "/api/effectif-abandon-alpha" -> "Effectif abandon (Alpha)";
 			case "/api/effectif-passage-alpha" -> "Effectif passage (Alpha)";

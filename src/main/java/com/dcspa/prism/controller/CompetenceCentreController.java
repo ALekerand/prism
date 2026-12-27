@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.codegen.AutoCodePutMerge;
 
 import com.dcspa.prism.controller.support.JpaAssociationIds;
@@ -32,18 +35,19 @@ import java.util.stream.Collectors;
 public class CompetenceCentreController {
 
 	private final CompetenceCentreService competenceCentreService;
+	private final CentreAccessGuard centreAccessGuard;
 	private final CentreLiaisonSyncService centreLiaisonSyncService;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(competenceCentreService.findAll().stream().map(this::toRow).collect(Collectors.toList()));
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(competenceCentreService.findAll(), user).stream().map(this::toRow).collect(Collectors.toList()));
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return competenceCentreService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(competenceCentreService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -51,21 +55,26 @@ public class CompetenceCentreController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody CompetenceCentre body) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody CompetenceCentre body, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(body, user);
 		CompetenceCentre saved = competenceCentreService.save(body);
 		return ResponseEntity.status(201).body(toRow(saved));
 	}
 
 	@Transactional
 	@PostMapping("/sync")
-	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request) {
+	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		centreLiaisonSyncService.syncCompetenceCentre(request);
 		return ResponseEntity.noContent().build();
 	}
 
 	@Transactional
 	@PutMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody CompetenceCentre body) {
+	public ResponseEntity<Map<String, Object>> update(@PathVariable Integer id, @RequestBody CompetenceCentre body,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(competenceCentreService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(body, user);
 		Optional<CompetenceCentre> opt = competenceCentreService.findById(id);
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
@@ -76,7 +85,8 @@ public class CompetenceCentreController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(competenceCentreService.findById(id).orElse(null), user);
 		competenceCentreService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

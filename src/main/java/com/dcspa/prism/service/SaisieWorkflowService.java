@@ -13,7 +13,10 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.Objects;
+import java.util.function.Function;
+import com.dcspa.prism.dto.WorkflowRecordScope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +31,7 @@ public class SaisieWorkflowService {
 	private final SaisieWorkflowRepository repository;
 	private final SaisieWorkflowEventRepository eventRepository;
 	private final CentreConseillerLabelService auteurLabelService;
+	private final SaisieWorkflowRecordScopeService recordScopeService;
 
 	@Transactional(readOnly = true)
 	public Map<Integer, Map<String, Object>> statuses(String resourcePath, Collection<Integer> recordIds, AuthUser user) {
@@ -38,8 +42,13 @@ public class SaisieWorkflowService {
 			}
 		}
 		List<SaisieWorkflow> workflows = repository.findByResourcePathAndRecordIdIn(normalizeResource(resourcePath), out.keySet());
+		Map<Integer, WorkflowRecordScope> scopeByRecord = new HashMap<>();
+		if (user != null && user.hasRole("CONSEILLER") && !workflows.isEmpty()) {
+			scopeByRecord.putAll(recordScopeService.resolveScopes(
+					resourcePath, workflows.stream().map(SaisieWorkflow::getRecordId).toList()));
+		}
 		for (SaisieWorkflow workflow : workflows) {
-			out.put(workflow.getRecordId(), toRow(workflow, user));
+			out.put(workflow.getRecordId(), toRow(workflow, user, w -> scopeByRecord.get(w.getRecordId())));
 		}
 		return out;
 	}
@@ -50,7 +59,7 @@ public class SaisieWorkflowService {
 	}
 
 	/**
-	 * Prise en charge du périmètre « conseiller = ses brouillons uniquement » lorsque {@code user} est renseigné.
+	 * Avec {@code user} : un conseiller modifie ses brouillons / retours et ceux des centres de son portefeuille.
 	 */
 	@Transactional(readOnly = true)
 	public boolean isEditable(String resourcePath, Integer recordId, AuthUser user) {
@@ -72,7 +81,8 @@ public class SaisieWorkflowService {
 		String me = username(user);
 		SaisieWorkflow workflow = getOrCreate(resourcePath, recordId);
 		if (workflow.getId() != null) {
-			if (workflow.getProprietaire() != null && !workflow.getProprietaire().equals(me)) {
+			if (workflow.getProprietaire() != null && !workflow.getProprietaire().equals(me)
+					&& !inPortefeuille(user, recordScope(workflow))) {
 				return badRequest("Cette saisie est déjà attribuée à un autre utilisateur.");
 			}
 			if (workflow.getStatut() != SaisieWorkflowStatus.BROUILLON
@@ -81,7 +91,10 @@ public class SaisieWorkflowService {
 			}
 		}
 		boolean firstClaim = workflow.getProprietaire() == null;
-		workflow.setProprietaire(me);
+		if (firstClaim) {
+			// Fiche d'un centre de son portefeuille saisie par un autre : reprise sans effacer l'auteur d'origine.
+			workflow.setProprietaire(me);
+		}
 		SaisieWorkflow saved = repository.save(workflow);
 		if (firstClaim) {
 			appendEvent(saved, "PRISE_EN_CHARGE", "Prise en charge", me, Instant.now(), null);
@@ -197,10 +210,15 @@ public class SaisieWorkflowService {
 	}
 
 	public Map<String, Object> toRow(SaisieWorkflow workflow, AuthUser user) {
+		return toRow(workflow, user, this::recordScope);
+	}
+
+	private Map<String, Object> toRow(
+			SaisieWorkflow workflow, AuthUser user, Function<SaisieWorkflow, WorkflowRecordScope> scopeOf) {
 		Map<String, Object> row = draftRow(workflow.getResourcePath(), workflow.getRecordId(), user);
 		row.put("workflowStatut", workflow.getStatut().name());
 		row.put("workflowStatutLibelle", label(workflow.getStatut()));
-		row.put("workflowEditable", isEditable(workflow, user));
+		row.put("workflowEditable", isEditable(workflow, user, scopeOf));
 		row.put("workflowMotifRejet", workflow.getMotifRejet());
 		row.put("workflowCommentaireRetour", workflow.getCommentaireRetour());
 		row.put("workflowSoumisPar", workflow.getSoumisPar());
@@ -369,6 +387,19 @@ public class SaisieWorkflowService {
 				.anyMatch(event -> action.equals(event.getAction()));
 	}
 
+	/**
+	 * Transfert de portefeuille : la saisie en cours passe au nouveau conseiller ; l'étape est tracée dans
+	 * l'historique (ancien → nouveau propriétaire).
+	 */
+	@Transactional
+	public void transferOwnership(SaisieWorkflow workflow, String cible, String acteur) {
+		String ancien = workflow.getProprietaire();
+		workflow.setProprietaire(cible);
+		SaisieWorkflow saved = repository.save(workflow);
+		appendEvent(saved, "TRANSFERT_PORTEFEUILLE", "Transfert de portefeuille", acteur, Instant.now(),
+				(ancien == null ? "non attribuée" : ancien) + " → " + cible);
+	}
+
 	private void appendEvent(
 			SaisieWorkflow workflow, String action, String libelle, String acteur, Instant date, String detail) {
 		if (workflow == null || workflow.getId() == null) {
@@ -430,6 +461,17 @@ public class SaisieWorkflowService {
 	 * le saisisseur ne peut plus modifier ni supprimer l’enregistrement via l’API (filtre HTTP + UI).
 	 */
 	private boolean isEditable(SaisieWorkflow workflow, AuthUser user) {
+		return isEditable(workflow, user, this::recordScope);
+	}
+
+	/**
+	 * Conseiller : il modifie ses fiches et celles des centres de son portefeuille (les siens + non attribués de
+	 * son IEP) ; un remplaçant reprend ainsi, après transfert, les fiches de son prédécesseur. Validateurs : une
+	 * fiche renvoyée par un autre n'est pas corrigée par eux (consultation seulement). Le centre de la fiche n'est
+	 * résolu que si nécessaire (fiche d'un autre auteur).
+	 */
+	private boolean isEditable(
+			SaisieWorkflow workflow, AuthUser user, Function<SaisieWorkflow, WorkflowRecordScope> scopeOf) {
 		if (!(workflow.getStatut() == SaisieWorkflowStatus.BROUILLON
 				|| workflow.getStatut() == SaisieWorkflowStatus.RETOURNE)) {
 			return false;
@@ -437,14 +479,24 @@ public class SaisieWorkflowService {
 		if (user == null || user.hasAnyRole(ADMIN_ROLES)) {
 			return true;
 		}
-		if (!user.hasRole("CONSEILLER")) {
-			return true;
-		}
 		String me = username(user);
-		if (workflow.getProprietaire() == null) {
-			return true;
+		boolean mine = workflow.getProprietaire() == null || Objects.equals(me, workflow.getProprietaire());
+		if (!user.hasRole("CONSEILLER")) {
+			return workflow.getStatut() != SaisieWorkflowStatus.RETOURNE || mine;
 		}
-		return Objects.equals(me, workflow.getProprietaire());
+		return mine || inPortefeuille(user, scopeOf.apply(workflow));
+	}
+
+	private static boolean inPortefeuille(AuthUser user, WorkflowRecordScope scope) {
+		return scope != null && ConseillerPortefeuilleRules.inPortefeuille(user, scope.idIep(), scope.enregistrePar());
+	}
+
+	private WorkflowRecordScope recordScope(SaisieWorkflow workflow) {
+		if (workflow == null || workflow.getRecordId() == null) {
+			return null;
+		}
+		return recordScopeService.resolveScopes(workflow.getResourcePath(), List.of(workflow.getRecordId()))
+				.get(workflow.getRecordId());
 	}
 
 	private RoleDecision nextDecision(SaisieWorkflow workflow) {

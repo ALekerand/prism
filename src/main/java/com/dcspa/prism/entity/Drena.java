@@ -1,5 +1,8 @@
 package com.dcspa.prism.entity;
 
+import com.dcspa.prism.codegen.AutoCode;
+import com.dcspa.prism.codegen.AutoCodeEntityListener;
+
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -8,6 +11,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
+@AutoCode(field = "codeDrena", prefix = "DRE")
+@EntityListeners(AutoCodeEntityListener.class)
 @Table(name = "drena")
 public class Drena {
     @Id

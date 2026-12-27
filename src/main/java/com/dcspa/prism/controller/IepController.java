@@ -27,6 +27,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class IepController {
 
+	private final com.dcspa.prism.service.GeoReferentielRules geoReferentielRules;
 	private final IepService iepService;
 
 	@Transactional(readOnly = true)
@@ -47,6 +48,9 @@ public class IepController {
 	@Transactional
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody Iep body) {
+		if (body.getIdDrena() == null || body.getIdDrena().getId() == null) {
+			throw new IllegalArgumentException("La DRENA de l'IEP est obligatoire.");
+		}
 		return ResponseEntity.status(201).body(toRow(iepService.save(body)));
 	}
 
@@ -57,6 +61,8 @@ public class IepController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		Integer ancienneDrena = opt.get().getIdDrena() == null ? null : opt.get().getIdDrena().getId();
+		geoReferentielRules.changerDrenaIep(id, ancienneDrena, body.getIdDrena() == null ? null : body.getIdDrena().getId());
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(iepService.save(body)));
@@ -64,6 +70,7 @@ public class IepController {
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertIepSupprimable(id);
 		iepService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

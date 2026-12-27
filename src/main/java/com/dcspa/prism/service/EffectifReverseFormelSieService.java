@@ -22,7 +22,10 @@ public class EffectifReverseFormelSieService {
 	public Optional<EffectifReverseFormelSie> findById(Integer id) { return repository.findById(id); }
 
 	@Transactional
-	public EffectifReverseFormelSie save(EffectifReverseFormelSie entity) { return repository.save(entity); }
+	public EffectifReverseFormelSie save(EffectifReverseFormelSie entity) {
+		com.dcspa.prism.service.effectif.EffectifEntityCoherence.applyAndValidate(entity);
+		return repository.save(entity);
+	}
 
 	@Transactional
 	public void deleteById(Integer id) { repository.deleteById(id); }

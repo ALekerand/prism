@@ -1,5 +1,6 @@
 package com.dcspa.prism.service;
 
+import com.dcspa.prism.dto.WorkflowRecordScope;
 import com.dcspa.prism.entity.SaisieWorkflow;
 import com.dcspa.prism.entity.SaisieWorkflowEvent;
 import com.dcspa.prism.entity.SaisieWorkflowStatus;
@@ -33,6 +34,9 @@ class SaisieWorkflowServiceStatusesTest {
 
 	@Mock
 	private CentreConseillerLabelService auteurLabelService;
+
+	@Mock
+	private SaisieWorkflowRecordScopeService recordScopeService;
 
 	@InjectMocks
 	private SaisieWorkflowService service;
@@ -93,6 +97,87 @@ class SaisieWorkflowServiceStatusesTest {
 				service.statuses("/api/effectif-alpha", List.of(1), conseiller);
 
 		assertThat(statuses.get(1).get("workflowStatut")).isEqualTo("SOUMIS");
+		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(false);
+	}
+
+	private static AuthUser conseiller(String username, Integer idIep) {
+		return new AuthUser(
+				9, username, "x", true, List.of("SAISIE_DONNEES:MODIFIER"), List.of("CONSEILLER"),
+				null, null, idIep, null, null, null, null);
+	}
+
+	private static SaisieWorkflow retourne(String proprietaire) {
+		SaisieWorkflow workflow = new SaisieWorkflow();
+		workflow.setResourcePath("/api/effectif-alpha");
+		workflow.setRecordId(1);
+		workflow.setStatut(SaisieWorkflowStatus.RETOURNE);
+		workflow.setProprietaire(proprietaire);
+		workflow.setSoumisPar(proprietaire);
+		return workflow;
+	}
+
+	@Test
+	void retourneNonEditableSurLeCentreDunCollegue() {
+		when(repository.findByResourcePathAndRecordIdIn(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(List.of(retourne("commission_1_conseiller_1")));
+		when(recordScopeService.resolveScopes(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(Map.of(1, new WorkflowRecordScope(1, 1, "commission_1_conseiller_1", 10)));
+
+		Map<Integer, Map<String, Object>> statuses = service.statuses(
+				"/api/effectif-alpha", List.of(1), conseiller("commission_1_conseiller_2", 1));
+
+		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(false);
+	}
+
+	@Test
+	void retourneEditableParLeRemplacantApresTransfertDuCentre() {
+		when(repository.findByResourcePathAndRecordIdIn(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(List.of(retourne("commission_1_conseiller_1")));
+		when(recordScopeService.resolveScopes(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(Map.of(1, new WorkflowRecordScope(1, 1, "commission_1_conseiller_2", 10)));
+
+		Map<Integer, Map<String, Object>> statuses = service.statuses(
+				"/api/effectif-alpha", List.of(1), conseiller("commission_1_conseiller_2", 1));
+
+		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(true);
+	}
+
+	@Test
+	void retourneEditableSurUnCentreNonAttribueDeSonIep() {
+		when(repository.findByResourcePathAndRecordIdIn(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(List.of(retourne("commission_1_conseiller_1")));
+		when(recordScopeService.resolveScopes(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(Map.of(1, new WorkflowRecordScope(1, 1, null)));
+
+		Map<Integer, Map<String, Object>> statuses = service.statuses(
+				"/api/effectif-alpha", List.of(1), conseiller("commission_1_conseiller_2", 1));
+
+		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(true);
+	}
+
+	@Test
+	void retourneNonEditableParUnConseillerDUneAutreIep() {
+		when(repository.findByResourcePathAndRecordIdIn(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(List.of(retourne("commission_1_conseiller_1")));
+		when(recordScopeService.resolveScopes(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(Map.of(1, new WorkflowRecordScope(1, 1, null)));
+
+		Map<Integer, Map<String, Object>> statuses = service.statuses(
+				"/api/effectif-alpha", List.of(1), conseiller("commission_2_conseiller_1", 2));
+
+		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(false);
+	}
+
+	@Test
+	void retourneNonEditableParUnConseillerSansIep() {
+		when(repository.findByResourcePathAndRecordIdIn(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(List.of(retourne("commission_1_conseiller_1")));
+		when(recordScopeService.resolveScopes(eq("/api/effectif-alpha"), anyCollection()))
+				.thenReturn(Map.of(1, new WorkflowRecordScope(1, 1, null)));
+
+		Map<Integer, Map<String, Object>> statuses = service.statuses(
+				"/api/effectif-alpha", List.of(1), conseiller("conseiller_sans_iep", null));
+
 		assertThat(statuses.get(1).get("workflowEditable")).isEqualTo(false);
 	}
 

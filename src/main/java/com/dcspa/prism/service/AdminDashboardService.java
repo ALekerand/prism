@@ -58,6 +58,7 @@ public class AdminDashboardService {
 	private final RegionRepository regionRepository;
 	private final SaisieWorkflowReturnAlertService workflowReturnAlertService;
 	private final SaisieWorkflowPendingAlertService workflowPendingAlertService;
+	private final NotificationLueService notificationLueService;
 
 	/** Métadonnées de périmètre sans agrégats SQL (login, /me). */
 	@Transactional(readOnly = true)
@@ -118,8 +119,12 @@ public class AdminDashboardService {
 			payload.put("rolesTotal", null);
 		}
 
-		payload.put("workflowReturns", workflowReturnAlertService.buildAlertPayload(user));
-		payload.put("workflowPending", workflowPendingAlertService.buildAlertPayload(user));
+		Map<String, Object> workflowReturns = workflowReturnAlertService.buildAlertPayload(user);
+		Map<String, Object> workflowPending = workflowPendingAlertService.buildAlertPayload(user);
+		notificationLueService.decorate(workflowReturns, NotificationLueService.KIND_RETURN, "dateDecision", user);
+		notificationLueService.decorate(workflowPending, NotificationLueService.KIND_PENDING, "dateSoumission", user);
+		payload.put("workflowReturns", workflowReturns);
+		payload.put("workflowPending", workflowPending);
 		return payload;
 	}
 
@@ -149,6 +154,9 @@ public class AdminDashboardService {
 	private String resolveScopeLabel(CirconscriptionAttachement att, boolean national) {
 		if (national) {
 			return "Vue nationale";
+		}
+		if (att.isAucun()) {
+			return "Aucune circonscription rattachée";
 		}
 		return switch (att.level()) {
 			case IEP -> iepRepository.findById(att.scopeId())

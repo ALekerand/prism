@@ -3,6 +3,7 @@ package com.dcspa.prism.controller;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.entity.DrenaDepartement;
 import com.dcspa.prism.service.DrenaDepartementService;
+import com.dcspa.prism.service.GeoReferentielRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import java.util.Optional;
 public class DrenaDepartementController {
 
 	private final DrenaDepartementService drenaDepartementService;
+	private final GeoReferentielRules geoReferentielRules;
 
 	@Transactional(readOnly = true)
 	@GetMapping
@@ -45,6 +47,7 @@ public class DrenaDepartementController {
 	@Transactional
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody DrenaDepartement body) {
+		geoReferentielRules.assertRattachementUnique(null, body.getIdDrena() == null ? null : body.getIdDrena().getId(), body.getIdDepartement() == null ? null : body.getIdDepartement().getId());
 		return ResponseEntity.status(201).body(toRow(drenaDepartementService.save(body)));
 	}
 
@@ -55,12 +58,22 @@ public class DrenaDepartementController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		DrenaDepartement old = opt.get();
+		Integer oldDrena = old.getIdDrena() == null ? null : old.getIdDrena().getId();
+		Integer oldDep = old.getIdDepartement() == null ? null : old.getIdDepartement().getId();
+		Integer newDrena = body.getIdDrena() == null ? null : body.getIdDrena().getId();
+		Integer newDep = body.getIdDepartement() == null ? null : body.getIdDepartement().getId();
+		if (!java.util.Objects.equals(oldDrena, newDrena) || !java.util.Objects.equals(oldDep, newDep)) {
+			geoReferentielRules.assertRattachementRetirable(oldDrena, oldDep);
+		}
+		geoReferentielRules.assertRattachementUnique(id, newDrena, newDep);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(drenaDepartementService.save(body)));
 	}
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		drenaDepartementService.findById(id).ifPresent(dd -> geoReferentielRules.assertRattachementRetirable(dd.getIdDrena() == null ? null : dd.getIdDrena().getId(), dd.getIdDepartement() == null ? null : dd.getIdDepartement().getId()));
 		drenaDepartementService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

@@ -33,10 +33,20 @@ public final class SaisieWorkflowReturnNotificationRules {
 			return notifyCoordonnateur(workflow, user);
 		}
 		if (user.hasAnyRole("SUPERVISEUR", "SUPERVISEUR_AENF", "DIRECTEUR")) {
-			return workflow.getStatut() == SaisieWorkflowStatus.RETOURNE
-					&& SaisieWorkflowQueueTabResolver.resolve(workflow, user) == SaisieWorkflowListTab.RENVOYE;
+			return notifyUpperValidator(workflow, user);
 		}
 		return false;
+	}
+
+	/**
+	 * Superviseur / superviseur AENF / directeur : alerte uniquement pour ses propres retours
+	 * (suivi des fiches qu'il a lui-même renvoyées). Les retours décidés par le coordonnateur restent
+	 * visibles dans l'onglet « Renvoyé » mais ne génèrent plus d'alerte pour lui.
+	 */
+	static boolean notifyUpperValidator(SaisieWorkflow workflow, AuthUser user) {
+		String me = normalize(user.getUsername());
+		String decidePar = normalize(workflow.getDecidePar());
+		return me != null && me.equals(decidePar);
 	}
 
 	public static boolean shouldNotifyCoordonnateur(SaisieWorkflow workflow, AuthUser user, boolean decideParIsSuperior) {

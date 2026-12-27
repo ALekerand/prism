@@ -22,7 +22,9 @@ public class AutoCodeEntityListener {
             return;
         }
 
-        String tablePrefix = derivePrefixFromTable(type);
+        String tablePrefix = cfg.prefix() != null && !cfg.prefix().isBlank()
+                ? cfg.prefix().trim().toUpperCase(Locale.ROOT)
+                : derivePrefixFromTable(type);
         Field codeField = resolveCodeField(type, cfg.field());
         if (codeField == null) {
             throw new IllegalStateException("Aucun champ code trouvé pour " + type.getName());

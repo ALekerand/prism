@@ -16,6 +16,8 @@ public interface CentreRepository extends BaseRepository<Centre, Integer>, JpaSp
 
 	Optional<Centre> findByCodeCentre(String codeCentre);
 
+	boolean existsByCodeCentre(String codeCentre);
+
 	@Query("""
 			select new com.dcspa.prism.dto.CentreAuteurScope(c.id, c.enregistrePar, iep.id)
 			from Centre c
@@ -23,6 +25,10 @@ public interface CentreRepository extends BaseRepository<Centre, Integer>, JpaSp
 			where c.id in :ids
 			""")
 	List<CentreAuteurScope> findAuteurScopesByIdIn(@Param("ids") Collection<Integer> ids);
+
+	/** Centres d'une IEP dont l'utilisateur est titulaire (portefeuille conseiller). */
+	@Query("select count(c) from Centre c where c.idIep.id = :iep and lower(trim(c.enregistrePar)) = lower(trim(:login))")
+	long countByIdIep_IdAndEnregistreParIgnoreCase(@Param("iep") Integer iep, @Param("login") String login);
 
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update Centre c set c.actif = :actif where c.id = :id")

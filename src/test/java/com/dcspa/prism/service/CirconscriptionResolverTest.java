@@ -77,7 +77,7 @@ class CirconscriptionResolverTest {
 	}
 
 	@Test
-	void coordinateurSansIepEstNational() {
+	void coordinateurSansIepNeVoitRien() {
 		AuthUser u = new AuthUser(
 				1,
 				"c",
@@ -93,9 +93,10 @@ class CirconscriptionResolverTest {
 				null,
 				null);
 
+		// Filet de sécurité : un rôle de terrain sans IEP ne doit jamais obtenir la vue nationale.
 		var att = resolver.resolve(u);
-		Assertions.assertEquals(CirconscriptionLevel.NONE, att.level());
-		Assertions.assertTrue(resolver.isNationalView(u));
+		Assertions.assertTrue(att.isAucun());
+		Assertions.assertFalse(resolver.isNationalView(u));
 	}
 
 	@Test

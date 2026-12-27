@@ -34,7 +34,11 @@ public class CirconscriptionWriteGuard {
 	private final DrenaDepartementRepository drenaDepartementRepository;
 
 	public void prepareCentreCreatePayload(CentreCreatePayload c, AuthUser user) {
-		if (user == null || c == null || isNationalUser(user)) {
+		if (user == null || c == null) {
+			return;
+		}
+		if (isNationalUser(user)) {
+			assertCoherentPair(c.getIepId(), c.getLocaliteId());
 			return;
 		}
 		applyUserAnchorsToPayload(c, user);
@@ -52,7 +56,14 @@ public class CirconscriptionWriteGuard {
 	}
 
 	public void sanitizeUpdateCentreInfos(UpdateCentreTypeInfosRequest req, AuthUser user, Integer currentIepId, Integer currentLocaliteId) {
-		if (req == null || user == null || isNationalUser(user)) {
+		if (req == null || user == null) {
+			return;
+		}
+		if (isNationalUser(user)) {
+			if (req.getIdIep() != null || req.getIdLocalite() != null) {
+				assertCoherentPair(req.getIdIep() != null ? req.getIdIep() : currentIepId,
+						req.getIdLocalite() != null ? req.getIdLocalite() : currentLocaliteId);
+			}
 			return;
 		}
 		CirconscriptionAttachement att = circonscriptionResolver.resolve(user);
@@ -76,6 +87,21 @@ public class CirconscriptionWriteGuard {
 			throw new IllegalArgumentException("Localité obligatoire pour ce profil.");
 		}
 		validateIepAndLocalitePair(effLoc, effIep, att);
+	}
+
+	/**
+	 * Cohérence géographique exigée pour tous, y compris les comptes nationaux : la localité du centre doit être
+	 * couverte par la DRENA de son IEP (sinon le centre serait visible dans une zone et situé dans une autre).
+	 */
+	private void assertCoherentPair(Integer iepId, Integer localiteId) {
+		if (iepId == null || localiteId == null) {
+			return;
+		}
+		Iep iep = iepRepository.findById(iepId)
+				.orElseThrow(() -> new IllegalArgumentException("IEP introuvable: " + iepId));
+		if (iep.getIdDrena() != null) {
+			assertLocaliteLinkedToDrena(localiteId, iep.getIdDrena().getId());
+		}
 	}
 
 	private void applyUserAnchorsToPayload(CentreCreatePayload c, AuthUser user) {

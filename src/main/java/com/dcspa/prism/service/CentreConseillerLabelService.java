@@ -28,6 +28,10 @@ public class CentreConseillerLabelService {
 
 	private final AppUserRepository appUserRepository;
 	private final CentreRepository centreRepository;
+	private final com.dcspa.prism.repository.LocaliteDImplantationRepository localiteRepository;
+	private final com.dcspa.prism.repository.IeppRepository iepRepository;
+	private final com.dcspa.prism.repository.NaturecentreRepository naturecentreRepository;
+	private final com.dcspa.prism.repository.PromoteurRepository promoteurRepository;
 
 	public Page<CentreTypeListItem> enrich(Page<CentreTypeListItem> page) {
 		if (page == null) {
@@ -61,6 +65,54 @@ public class CentreConseillerLabelService {
 			item.setConseillerNom(labels.getOrDefault(normalize(item.getEnregistrePar()), display(null, item.getEnregistrePar())));
 			item.setCoordonnateurNom(coords.get(item.getIdIep()));
 		}
+		enrichReferenceLabels(items);
+	}
+
+	/** Libellés localité / IEP / nature / promoteur : une requête par référentiel pour toute la page. */
+	private void enrichReferenceLabels(Collection<CentreTypeListItem> items) {
+		Map<Integer, String> localites = labelsById(ids(items, CentreTypeListItem::getIdLocalite),
+				ids -> localiteRepository.findAllById(ids), l -> l.getId(), l -> l.getNomLocalite());
+		Map<Integer, String> ieps = labelsById(ids(items, CentreTypeListItem::getIdIep),
+				ids -> iepRepository.findAllById(ids), i -> i.getId(), i -> i.getNomIep());
+		Map<Integer, String> natures = labelsById(ids(items, CentreTypeListItem::getIdNaturecentre),
+				ids -> naturecentreRepository.findAllById(ids), n -> n.getId(), n -> n.getLibelleNatureCentre());
+		Map<Integer, String> promoteurs = labelsById(ids(items, CentreTypeListItem::getIdPromoteur),
+				ids -> promoteurRepository.findAllById(ids), p -> p.getId(),
+				p -> p.getLibellePromoteur() != null && !p.getLibellePromoteur().isBlank() ? p.getLibellePromoteur() : p.getCodePromoteur());
+		for (CentreTypeListItem item : items) {
+			if (item == null) {
+				continue;
+			}
+			item.setLibelleLocalite(localites.get(item.getIdLocalite()));
+			item.setLibelleIep(ieps.get(item.getIdIep()));
+			item.setLibelleNature(natures.get(item.getIdNaturecentre()));
+			item.setLibellePromoteur(promoteurs.get(item.getIdPromoteur()));
+		}
+	}
+
+	private static java.util.Set<Integer> ids(Collection<CentreTypeListItem> items,
+			java.util.function.Function<CentreTypeListItem, Integer> getter) {
+		java.util.Set<Integer> out = new java.util.HashSet<>();
+		for (CentreTypeListItem item : items) {
+			Integer id = item == null ? null : getter.apply(item);
+			if (id != null) {
+				out.add(id);
+			}
+		}
+		return out;
+	}
+
+	private static <E> Map<Integer, String> labelsById(java.util.Set<Integer> ids,
+			java.util.function.Function<java.util.Set<Integer>, Iterable<E>> loader,
+			java.util.function.Function<E, Integer> idOf, java.util.function.Function<E, String> labelOf) {
+		Map<Integer, String> out = new HashMap<>();
+		if (ids.isEmpty()) {
+			return out;
+		}
+		for (E e : loader.apply(ids)) {
+			out.put(idOf.apply(e), labelOf.apply(e));
+		}
+		return out;
 	}
 
 	public void fill(CentreWithPromoteurItem item, Centre centre) {
@@ -159,6 +211,8 @@ public class CentreConseillerLabelService {
 			if (scope == null) {
 				continue;
 			}
+			// Auteur réel du centre (portefeuille conseiller), distinct de l'auteur affiché de la saisie.
+			row.put("centreEnregistrePar", scope.enregistrePar());
 			if (row.get("idIep") == null && scope.idIep() != null) {
 				row.put("idIep", scope.idIep());
 			}

@@ -26,6 +26,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class RegionController {
 
+    private final com.dcspa.prism.service.GeoReferentielRules geoReferentielRules;
     private final RegionService regionService;
 
     @Transactional(readOnly = true)
@@ -63,6 +64,7 @@ public class RegionController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Integer id) {
+        geoReferentielRules.assertRegionSupprimable(id);
         regionService.deleteById(id);
         return ResponseEntity.noContent().build();
     }

@@ -14,7 +14,7 @@ import lombok.Setter;
 @Table(name = "modealphabetisation")
 @AutoCode(field = "codeModealpha")
 @EntityListeners(AutoCodeEntityListener.class)
-public class Modealphabetisation {
+public class Modealphabetisation implements CentreRattache {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ID_MODEALPHA", nullable = false)

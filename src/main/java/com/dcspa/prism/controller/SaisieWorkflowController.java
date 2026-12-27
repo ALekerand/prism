@@ -2,6 +2,7 @@ package com.dcspa.prism.controller;
 
 import com.dcspa.prism.dto.SaisieWorkflowDecisionRequest;
 import com.dcspa.prism.security.AuthUser;
+import com.dcspa.prism.service.NotificationLueService;
 import com.dcspa.prism.service.SaisieWorkflowReturnAlertService;
 import com.dcspa.prism.service.SaisieWorkflowService;
 import java.util.Arrays;
@@ -25,11 +26,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class SaisieWorkflowController {
 	private final SaisieWorkflowService service;
 	private final SaisieWorkflowReturnAlertService returnAlertService;
+	private final NotificationLueService notificationLueService;
 
 	@Transactional(readOnly = true)
 	@GetMapping("/retours-alertes")
 	public ResponseEntity<Map<String, Object>> returnAlerts(@AuthenticationPrincipal AuthUser user) {
 		return ResponseEntity.ok(returnAlertService.buildAlertPayload(user));
+	}
+
+	/** Marque des alertes de la cloche comme lues pour l'utilisateur connecté. Corps : {@code {"keys": ["…"]}}. */
+	@PostMapping("/notifications/lues")
+	public ResponseEntity<Map<String, Object>> markNotificationsRead(
+			@RequestBody Map<String, List<String>> body,
+			@AuthenticationPrincipal AuthUser user) {
+		int marked = notificationLueService.markRead(user, body == null ? null : body.get("keys"));
+		return ResponseEntity.ok(Map.of("marked", marked));
 	}
 
 	@Transactional(readOnly = true)

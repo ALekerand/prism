@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.dto.LiaisonCatalogSyncRequest;
 import com.dcspa.prism.dto.MaterielAlphaRequest;
@@ -32,20 +35,21 @@ import java.util.Map;
 public class MaterielAlphaController {
 
 	private final MaterielAlphaService materielalphaService;
+	private final CentreAccessGuard centreAccessGuard;
 	private final CentreLiaisonSyncService centreLiaisonSyncService;
 	private final CentreRepository centreRepository;
 	private final MaterielsPedagogiqueRepository materielsPedagogiqueRepository;
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(materielalphaService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(materielalphaService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return materielalphaService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(materielalphaService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -53,13 +57,15 @@ public class MaterielAlphaController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody MaterielAlphaRequest request) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody MaterielAlphaRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		return ResponseEntity.status(201).body(toRow(materielalphaService.save(toEntity(null, request))));
 	}
 
 	@Transactional
 	@PostMapping("/sync")
-	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request) {
+	public ResponseEntity<Void> sync(@RequestBody LiaisonCatalogSyncRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		centreLiaisonSyncService.syncMaterielAlpha(request);
 		return ResponseEntity.noContent().build();
 	}
@@ -67,14 +73,18 @@ public class MaterielAlphaController {
 	@Transactional
 	@PutMapping("/{id}")
 	public ResponseEntity<Map<String, Object>> update(
-			@PathVariable Integer id, @RequestBody MaterielAlphaRequest request) {
+			@PathVariable Integer id, @RequestBody MaterielAlphaRequest request,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(materielalphaService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		return materielalphaService.findById(id)
 				.map(existing -> ResponseEntity.ok(toRow(materielalphaService.save(toEntity(id, request)))))
 				.orElse(ResponseEntity.notFound().build());
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(materielalphaService.findById(id).orElse(null), user);
 		materielalphaService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

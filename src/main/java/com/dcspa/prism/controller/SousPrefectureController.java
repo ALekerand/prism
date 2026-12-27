@@ -5,6 +5,7 @@ import com.dcspa.prism.codegen.AutoCodePutMerge;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.entity.SousPrefecture;
 import com.dcspa.prism.service.SousPrefectureService;
+import com.dcspa.prism.service.GeoReferentielRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ import java.util.Optional;
 public class SousPrefectureController {
 
 	private final SousPrefectureService sousPrefectureService;
+	private final GeoReferentielRules geoReferentielRules;
 
 	@Transactional(readOnly = true)
 	@GetMapping
@@ -47,6 +49,7 @@ public class SousPrefectureController {
 	@Transactional
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody SousPrefecture body) {
+		geoReferentielRules.validateSousPrefecture(null, body.getIdDepartement() == null ? null : body.getIdDepartement().getId());
 		return ResponseEntity.status(201).body(toRow(sousPrefectureService.save(body)));
 	}
 
@@ -57,6 +60,7 @@ public class SousPrefectureController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		geoReferentielRules.validateSousPrefecture(id, body.getIdDepartement() == null ? null : body.getIdDepartement().getId());
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(sousPrefectureService.save(body)));
@@ -64,6 +68,7 @@ public class SousPrefectureController {
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertSousPrefectureSupprimable(id);
 		sousPrefectureService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

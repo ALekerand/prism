@@ -27,7 +27,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class CommuneController {
 
+	private final com.dcspa.prism.service.GeoReferentielRules geoReferentielRules;
 	private final CommuneService communeService;
+	private final com.dcspa.prism.repository.SousPrefectureRepository sousPrefectureRepository;
 
 	@Transactional(readOnly = true)
 	@GetMapping
@@ -47,6 +49,8 @@ public class CommuneController {
 	@Transactional
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody Commune body) {
+		body.setNomCommune(geoReferentielRules.validateCommune(null, body.getNomCommune(), spId(body)));
+		chargerSousPrefecture(body);
 		return ResponseEntity.status(201).body(toRow(communeService.save(body)));
 	}
 
@@ -57,6 +61,8 @@ public class CommuneController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		body.setNomCommune(geoReferentielRules.validateCommune(id, body.getNomCommune(), spId(body)));
+		chargerSousPrefecture(body);
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(communeService.save(body)));
@@ -64,11 +70,25 @@ public class CommuneController {
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertCommuneSupprimable(id);
 		communeService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}
 
+	/** Remplace la référence {id} reçue par l'entité chargée (libellé renvoyé dans la réponse). */
+	private void chargerSousPrefecture(Commune c) {
+		c.setIdSousPrefecture(sousPrefectureRepository.findById(spId(c)).orElseThrow());
+	}
+
+	private static Integer spId(Commune c) {
+		return c.getIdSousPrefecture() == null ? null : c.getIdSousPrefecture().getId();
+	}
+
 	private Map<String, Object> toRow(Commune e) {
-		return new LinkedHashMap<>(ReferentielEnricher.toRef(e));
+		Map<String, Object> m = new LinkedHashMap<>(ReferentielEnricher.toRef(e));
+		m.put("codeCommune", e.getCodeCommune());
+		m.put("nomCommune", e.getNomCommune());
+		ReferentielEnricher.putRef(m, "SousPrefecture", e.getIdSousPrefecture());
+		return m;
 	}
 }

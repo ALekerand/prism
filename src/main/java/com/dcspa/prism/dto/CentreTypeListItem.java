@@ -68,5 +68,29 @@ public class CentreTypeListItem {
     /** Nom affiché du coordonnateur de l’IEP du centre. */
     @lombok.Setter
     private String coordonnateurNom;
+
+    /**
+     * Libellés d'affichage des références (renseignés en lot par {@code CentreConseillerLabelService}) : la liste
+     * n'a plus besoin de télécharger localités, IEP, natures et promoteurs pour les traduire. Champ final initialisé :
+     * hors du constructeur positionnel (mappeur et requête JPQL inchangés).
+     */
+    @Getter(AccessLevel.NONE)
+    private final Libelles libelles = new Libelles();
+
+    public String getLibelleLocalite() { return libelles.localite; }
+    public String getLibelleIep() { return libelles.iep; }
+    public String getLibelleNature() { return libelles.nature; }
+    public String getLibellePromoteur() { return libelles.promoteur; }
+    public void setLibelleLocalite(String v) { libelles.localite = v; }
+    public void setLibelleIep(String v) { libelles.iep = v; }
+    public void setLibelleNature(String v) { libelles.nature = v; }
+    public void setLibellePromoteur(String v) { libelles.promoteur = v; }
+
+    private static final class Libelles {
+        private String localite;
+        private String iep;
+        private String nature;
+        private String promoteur;
+    }
 }
 

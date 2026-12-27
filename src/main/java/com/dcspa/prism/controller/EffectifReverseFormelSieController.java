@@ -95,6 +95,7 @@ public class EffectifReverseFormelSieController {
 		ReferentielEnricher.putRef(m, "NiveauSie", e.getIdNiveauSie());
 		ReferentielEnricher.putRef(m, "AnneeScolaire", e.getIdAnneeScolaire());
 		ReferentielEnricher.putRef(m, "PeriodeActivite", e.getIdPeriodeActivite());
+		ReferentielEnricher.putRef(m, "Centre", e.getIdCentre());
 		m.put("codeEffectifReverseFormelSie", e.getCodeEffectifReverseFormelSie());
 		m.put("effectifReverseFormelSie3IvoirienH", e.getEffectifReverseFormelSie3IvoirienH());
 		m.put("effectifReverseFormelSie3IvoirienF", e.getEffectifReverseFormelSie3IvoirienF());

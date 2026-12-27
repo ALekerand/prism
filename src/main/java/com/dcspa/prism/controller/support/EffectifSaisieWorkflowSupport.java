@@ -99,7 +99,8 @@ public class EffectifSaisieWorkflowSupport {
 				stringOrNull(row.get("workflowProprietaire")),
 				stringOrNull(row.get("workflowSoumisPar")),
 				intOrNull(row.get("idIep")),
-				intOrNull(row.get("idDrena")));
+				intOrNull(row.get("idDrena")),
+				stringOrNull(row.get("centreEnregistrePar")));
 	}
 
 	private static String stringOrNull(Object value) {

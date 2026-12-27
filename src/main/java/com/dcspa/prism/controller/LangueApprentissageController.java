@@ -1,5 +1,8 @@
 package com.dcspa.prism.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.dcspa.prism.service.CentreAccessGuard;
+import com.dcspa.prism.security.AuthUser;
 import com.dcspa.prism.controller.support.ReferentielEnricher;
 import com.dcspa.prism.dto.LangueApprentissageRequest;
 import com.dcspa.prism.dto.LangueCatalogueRequest;
@@ -32,6 +35,7 @@ import java.util.Map;
 public class LangueApprentissageController {
 
 	private final LangueApprentissageService langueApprentissageService;
+	private final CentreAccessGuard centreAccessGuard;
 	private final LangueApprentissageCatalogService langueApprentissageCatalogService;
 	private final CentreLiaisonSyncService centreLiaisonSyncService;
 	private final CentreRepository centreRepository;
@@ -67,14 +71,14 @@ public class LangueApprentissageController {
 
 	@Transactional(readOnly = true)
 	@GetMapping
-	public ResponseEntity<List<Map<String, Object>>> findAll() {
-		return ResponseEntity.ok(langueApprentissageService.findAll().stream().map(this::toRow).toList());
+	public ResponseEntity<List<Map<String, Object>>> findAll(@AuthenticationPrincipal AuthUser user) {
+		return ResponseEntity.ok(centreAccessGuard.filterReadable(langueApprentissageService.findAll(), user).stream().map(this::toRow).toList());
 	}
 
 	@Transactional(readOnly = true)
 	@GetMapping("/{id}")
-	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id) {
-		return langueApprentissageService.findById(id)
+	public ResponseEntity<Map<String, Object>> findById(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		return centreAccessGuard.filterReadable(langueApprentissageService.findById(id), user)
 				.map(this::toRow)
 				.map(ResponseEntity::ok)
 				.orElse(ResponseEntity.notFound().build());
@@ -82,13 +86,15 @@ public class LangueApprentissageController {
 
 	@Transactional
 	@PostMapping
-	public ResponseEntity<Map<String, Object>> create(@RequestBody LangueApprentissageRequest request) {
+	public ResponseEntity<Map<String, Object>> create(@RequestBody LangueApprentissageRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		return ResponseEntity.status(201).body(toRow(langueApprentissageService.save(toEntity(null, request))));
 	}
 
 	@Transactional
 	@PostMapping("/sync")
-	public ResponseEntity<Void> sync(@RequestBody LangueLiaisonSyncRequest request) {
+	public ResponseEntity<Void> sync(@RequestBody LangueLiaisonSyncRequest request, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		centreLiaisonSyncService.syncLangueApprentissage(request);
 		return ResponseEntity.noContent().build();
 	}
@@ -96,12 +102,16 @@ public class LangueApprentissageController {
 	@Transactional
 	@PutMapping("/{id}")
 	public ResponseEntity<Map<String, Object>> update(
-			@PathVariable Integer id, @RequestBody LangueApprentissageRequest request) {
+			@PathVariable Integer id, @RequestBody LangueApprentissageRequest request,
+			@AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(langueApprentissageService.findById(id).orElse(null), user);
+		centreAccessGuard.requireWritable(request.getIdCentre(), user);
 		return ResponseEntity.ok(toRow(langueApprentissageService.save(toEntity(id, request))));
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+	public ResponseEntity<Void> delete(@PathVariable Integer id, @AuthenticationPrincipal AuthUser user) {
+		centreAccessGuard.requireWritable(langueApprentissageService.findById(id).orElse(null), user);
 		langueApprentissageService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

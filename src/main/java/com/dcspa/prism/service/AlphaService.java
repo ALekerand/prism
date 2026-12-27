@@ -73,6 +73,7 @@ import java.util.Optional;
 public class AlphaService {
 
 	private final AlphaRepository alphaRepository;
+	private final CentreDeletionService centreDeletionService;
 	private final CentreRepository centreRepository;
 	private final CentreService centreService;
 	private final CampagneRepository campagneRepository;
@@ -145,8 +146,10 @@ public class AlphaService {
 				.toList();
 	}
 
+	/** Zone géographique + portefeuille du conseiller (même règle que la liste). */
 	private boolean isAlphaWithinCirconscription(Integer alphaId, AuthUser user) {
-		Specification<Alpha> scope = CentreCirconscriptionSpecifications.forAlpha(circonscriptionResolver.resolve(user));
+		Specification<Alpha> scope = CentreListScopeSpecifications.combine(
+				CentreCirconscriptionSpecifications.forAlpha(circonscriptionResolver.resolve(user)), user);
 		if (scope == null) {
 			return true;
 		}
@@ -171,13 +174,13 @@ public class AlphaService {
 				.orElseThrow(() -> new IllegalArgumentException("Centre introuvable: " + req.getCentreId()));
 		circonscriptionWriteGuard.assertCentreEntityMatchesUser(centre, authUser);
 
-		Campagne campagne = campagneRepository.findById(Objects.requireNonNull(req.getCampagneId(), "campagneId est obligatoire"))
+		Campagne campagne = campagneRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getCampagneId(), "campagneId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Campagne introuvable: " + req.getCampagneId()));
-		CategorieCentreAlpha categorie = categorieCentreAlphaRepository.findById(Objects.requireNonNull(req.getCategorieCentreAlphaId(), "categorieCentreAlphaId est obligatoire"))
+		CategorieCentreAlpha categorie = categorieCentreAlphaRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getCategorieCentreAlphaId(), "categorieCentreAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Categorie centre alpha introuvable: " + req.getCategorieCentreAlphaId()));
-		TypeAlpha typeAlpha = typeAlphaRepository.findById(Objects.requireNonNull(req.getTypeAlphaId(), "typeAlphaId est obligatoire"))
+		TypeAlpha typeAlpha = typeAlphaRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getTypeAlphaId(), "typeAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Type alpha introuvable: " + req.getTypeAlphaId()));
-		Regimealphabetisation regime = regimealphabetisationRepository.findById(Objects.requireNonNull(req.getRegimeAlphaId(), "regimeAlphaId est obligatoire"))
+		Regimealphabetisation regime = regimealphabetisationRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getRegimeAlphaId(), "regimeAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Regime alpha introuvable: " + req.getRegimeAlphaId()));
 
 		Alpha alpha = new Alpha();
@@ -202,11 +205,11 @@ public class AlphaService {
 		circonscriptionWriteGuard.prepareCentreCreatePayload(c, authUser);
 		Promoteur promoteur = promoteurUpsertService.resolveOrCreate(req.getPromoteur());
 
-		LocaliteDImplantation localite = localiteRepository.findById(Objects.requireNonNull(c.getLocaliteId(), "localiteId est obligatoire"))
+		LocaliteDImplantation localite = localiteRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getLocaliteId(), "localiteId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Localite introuvable: " + c.getLocaliteId()));
-		Iep iep = iepRepository.findById(Objects.requireNonNull(c.getIepId(), "iepId est obligatoire"))
+		Iep iep = iepRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getIepId(), "iepId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("IEP introuvable: " + c.getIepId()));
-		Naturecentre nature = naturecentreRepository.findById(Objects.requireNonNull(c.getNatureCentreId(), "natureCentreId est obligatoire"))
+		Naturecentre nature = naturecentreRepository.findById(com.dcspa.prism.support.RequiredField.require(c.getNatureCentreId(), "natureCentreId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Nature centre introuvable: " + c.getNatureCentreId()));
 
 		Periodicite periodicite = null;
@@ -227,7 +230,7 @@ public class AlphaService {
 		centre.setIdPromoteur(promoteur);
 		centre.setIdPeriodicite(periodicite);
 		centre.setIdAutoriteAutorisation(autorite);
-		centre.setCodeCentre(c.getCodeCentre());
+		centre.setCodeCentre(com.dcspa.prism.support.CentreCodeUniqueness.requireAvailable(centreRepository, c.getCodeCentre()));
 		centre.setAutorisation(c.getAutorisation());
 		centre.setEncadreurNonMena(c.getEncadreurNonMena());
 		centre.setEncadrerParMena(c.getEncadrerParMena());
@@ -240,13 +243,13 @@ public class AlphaService {
 		CentreRegistrationMetadata.applyOnCreate(centre, authUser);
 		Centre savedCentre = centreService.save(centre);
 
-		Campagne campagne = campagneRepository.findById(Objects.requireNonNull(req.getCampagneId(), "campagneId est obligatoire"))
+		Campagne campagne = campagneRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getCampagneId(), "campagneId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Campagne introuvable: " + req.getCampagneId()));
-		CategorieCentreAlpha categorie = categorieCentreAlphaRepository.findById(Objects.requireNonNull(req.getCategorieCentreAlphaId(), "categorieCentreAlphaId est obligatoire"))
+		CategorieCentreAlpha categorie = categorieCentreAlphaRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getCategorieCentreAlphaId(), "categorieCentreAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Categorie centre alpha introuvable: " + req.getCategorieCentreAlphaId()));
-		TypeAlpha typeAlpha = typeAlphaRepository.findById(Objects.requireNonNull(req.getTypeAlphaId(), "typeAlphaId est obligatoire"))
+		TypeAlpha typeAlpha = typeAlphaRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getTypeAlphaId(), "typeAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Type alpha introuvable: " + req.getTypeAlphaId()));
-		Regimealphabetisation regime = regimealphabetisationRepository.findById(Objects.requireNonNull(req.getRegimeAlphaId(), "regimeAlphaId est obligatoire"))
+		Regimealphabetisation regime = regimealphabetisationRepository.findById(com.dcspa.prism.support.RequiredField.require(req.getRegimeAlphaId(), "regimeAlphaId est obligatoire"))
 				.orElseThrow(() -> new IllegalArgumentException("Regime alpha introuvable: " + req.getRegimeAlphaId()));
 
 		Alpha alpha = new Alpha();
@@ -337,9 +340,7 @@ public class AlphaService {
 		if (!isAlphaWithinCirconscription(id, authUser)) {
 			return false;
 		}
-		alphaNiveauRepository.deleteByIdCentre_Id(id);
-		alphaRepository.deleteById(id);
-		return true;
+		return centreDeletionService.deleteCentre(CentreDeletionService.Kind.ALPHA, id);
 	}
 
 	/**

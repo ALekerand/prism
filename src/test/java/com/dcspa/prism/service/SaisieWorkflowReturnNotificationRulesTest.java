@@ -39,6 +39,52 @@ class SaisieWorkflowReturnNotificationRulesTest {
 		assertTrue(SaisieWorkflowReturnNotificationRules.shouldNotifyCoordonnateur(w, user, true));
 	}
 
+	@Test
+	void superviseurNonNotifieQuandLeCoordonnateurRenvoie() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "cons1", "cons1", "coord", null);
+		AuthUser user = user("sup1", "SUPERVISEUR");
+		assertFalse(SaisieWorkflowReturnNotificationRules.shouldNotify(user, w));
+	}
+
+	@Test
+	void superviseurNotifiePourSesPropresRetours() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "cons1", "cons1", "sup1", "coord");
+		AuthUser user = user("sup1", "SUPERVISEUR");
+		assertTrue(SaisieWorkflowReturnNotificationRules.shouldNotify(user, w));
+	}
+
+	@Test
+	void superviseurNonNotifieQuandUnAutreSuperieurRenvoie() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "cons1", "cons1", "aenf1", "coord");
+		AuthUser user = user("sup1", "SUPERVISEUR");
+		assertFalse(SaisieWorkflowReturnNotificationRules.shouldNotify(user, w));
+	}
+
+	@Test
+	void superviseurNonNotifieSiLaFicheNestPlusRetournee() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.SOUMIS, "cons1", "cons1", "sup1", "coord");
+		AuthUser user = user("sup1", "SUPERVISEUR");
+		assertFalse(SaisieWorkflowReturnNotificationRules.shouldNotify(user, w));
+	}
+
+	@Test
+	void retourAuConseillerEstInformatifPourLeCoordonnateur() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "cons1", "cons1", "sup1", "coord");
+		assertTrue(SaisieWorkflowReturnAlertService.isInformationalForUser(w, user("coord", "COORDONNATEUR")));
+	}
+
+	@Test
+	void retourDUneFicheDuCoordonnateurResteACorriger() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "coord", "coord", "sup1", null);
+		assertFalse(SaisieWorkflowReturnAlertService.isInformationalForUser(w, user("coord", "COORDONNATEUR")));
+	}
+
+	@Test
+	void retourNEstJamaisInformatifPourLeConseillerAuteur() {
+		SaisieWorkflow w = workflow(SaisieWorkflowStatus.RETOURNE, "cons1", "cons1", "sup1", "coord");
+		assertFalse(SaisieWorkflowReturnAlertService.isInformationalForUser(w, user("cons1", "CONSEILLER")));
+	}
+
 	private static SaisieWorkflow workflow(
 			SaisieWorkflowStatus statut,
 			String prop,

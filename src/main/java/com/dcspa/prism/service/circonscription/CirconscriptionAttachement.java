@@ -12,6 +12,20 @@ public record CirconscriptionAttachement(CirconscriptionLevel level, Integer sco
 		return new CirconscriptionAttachement(CirconscriptionLevel.NONE, null);
 	}
 
+	/** Identifiant sentinelle : aucune IEP réelle ne le porte. */
+	public static final int AUCUN_ID = -1;
+
+	/**
+	 * Rôle de terrain sans rattachement géographique : périmètre vide (aucune donnée) plutôt que vue nationale.
+	 */
+	public static CirconscriptionAttachement aucun() {
+		return new CirconscriptionAttachement(CirconscriptionLevel.IEP, AUCUN_ID);
+	}
+
+	public boolean isAucun() {
+		return level == CirconscriptionLevel.IEP && scopeId != null && scopeId == AUCUN_ID;
+	}
+
 	public static CirconscriptionAttachement iep(Integer idIep) {
 		return new CirconscriptionAttachement(CirconscriptionLevel.IEP, idIep);
 	}

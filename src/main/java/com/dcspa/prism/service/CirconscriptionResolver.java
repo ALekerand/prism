@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * <p>
  * Règle : les rôles « nationaux » priment ; sinon le coordonnateur / conseiller / IEPP est borné à
  * l’IEP ; le superviseur territorial (hors AENF centrale) est borné à la DRENA (éventuellement
- * dérivée de l’IEP utilisateur). Sans IEP ni DRENA (selon le rôle), périmètre national.
+ * dérivée de l’IEP utilisateur). Rôle de terrain sans IEP / DRENA : périmètre vide (jamais la vue nationale).
  */
 @Component
 @RequiredArgsConstructor
@@ -35,13 +35,13 @@ public class CirconscriptionResolver {
 			if (user.getIdIep() != null) {
 				return CirconscriptionAttachement.iep(user.getIdIep());
 			}
-			return CirconscriptionAttachement.none();
+			return CirconscriptionAttachement.aucun();
 		}
 		if (user.hasRole("CONSEILLER")) {
 			if (user.getIdIep() != null) {
 				return CirconscriptionAttachement.iep(user.getIdIep());
 			}
-			return CirconscriptionAttachement.none();
+			return CirconscriptionAttachement.aucun();
 		}
 		if (user.hasRole("SUPERVISEUR")) {
 			Integer drenaId = user.getIdDrena();
@@ -56,7 +56,7 @@ public class CirconscriptionResolver {
 			if (user.getIdIep() != null) {
 				return CirconscriptionAttachement.iep(user.getIdIep());
 			}
-			return CirconscriptionAttachement.none();
+			return CirconscriptionAttachement.aucun();
 		}
 		if (user.getIdIep() != null) {
 			return CirconscriptionAttachement.iep(user.getIdIep());

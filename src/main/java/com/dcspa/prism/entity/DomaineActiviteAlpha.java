@@ -10,7 +10,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "domaine_activite_alpha")
-public class DomaineActiviteAlpha {
+public class DomaineActiviteAlpha implements CentreRattache {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ID_DOMAINE_ACTIVITE_ALPHA", nullable = false)

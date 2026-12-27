@@ -157,7 +157,55 @@ public final class EffectifCoherenceRules {
 								+ "Ivoiriens (sans champ non-ivoirien) et situations de handicap sont des sous-ensembles.");
 			}
 		}
+		assertCepeCandidatAdmis(out, keys);
 		return out;
+	}
+
+	/**
+	 * CEPE : chaque rubrique « admis » ≤ la rubrique « candidat » correspondante ; ivoiriens (candidats ou admis)
+	 * ≤ filles + garçons de la même ligne.
+	 */
+	private static void assertCepeCandidatAdmis(Map<String, Integer> values, List<String> keys) {
+		for (String key : keys) {
+			if (!ADMIS.matcher(key).find() || CANDIDAT.matcher(key).find()) {
+				continue;
+			}
+			String candidatKey = key.replaceFirst("Admis", "Candidat");
+			if (candidatKey.equals(key) || !keys.contains(candidatKey)) {
+				continue;
+			}
+			int admis = nz(values.get(key));
+			int candidats = nz(values.get(candidatKey));
+			if (admis > candidats) {
+				throw new IllegalArgumentException(
+						"L’effectif « " + human(key) + " » (" + admis + ") ne peut pas dépasser « "
+								+ human(candidatKey) + " » (" + candidats + ").");
+			}
+		}
+		Pattern ivoirienLine = Pattern.compile("^(.*(?:Candidat|Admis))Ivoirien(.*)$", Pattern.CASE_INSENSITIVE);
+		for (String key : keys) {
+			java.util.regex.Matcher m = ivoirienLine.matcher(key);
+			if (!m.matches() || gender(key) != null) {
+				continue;
+			}
+			List<String> siblings = new ArrayList<>();
+			for (String g : new String[] { "Fille", "Garcon", "F", "H" }) {
+				String k = m.group(1) + g + m.group(2);
+				if (keys.contains(k)) {
+					siblings.add(k);
+				}
+			}
+			if (siblings.size() != 2) {
+				continue;
+			}
+			int n = nz(values.get(key));
+			int sum = sumKeys(values, siblings);
+			if (n > sum) {
+				throw new IllegalArgumentException(
+						"L’effectif « " + human(key) + " » (" + n + ") ne peut pas dépasser « " + human(siblings.get(0))
+								+ " » + « " + human(siblings.get(1)) + " » (" + sum + ").");
+			}
+		}
 	}
 
 	private static int totalOf(Map<String, Integer> values, List<String> keys, Gender g) {
@@ -270,6 +318,10 @@ public final class EffectifCoherenceRules {
 	private static int capForSubset(
 			String key, Gender gender, Map<String, Integer> values, List<String> keys, int genderTotal) {
 		String bracket = stripSubsetToken(key);
+		// CEPE : candidats handicap ≤ candidats du même genre, admis handicap ≤ admis du même genre.
+		if ((CANDIDAT.matcher(key).find() || ADMIS.matcher(key).find()) && !bracket.equals(key) && keys.contains(bracket)) {
+			return nz(values.get(bracket));
+		}
 		int age = 0;
 		boolean hasAge = false;
 		int nationality = 0;

@@ -27,6 +27,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class DepartementController {
 
+	private final com.dcspa.prism.service.GeoReferentielRules geoReferentielRules;
 	private final DepartementService departementService;
 
 	@Transactional(readOnly = true)
@@ -47,6 +48,7 @@ public class DepartementController {
 	@Transactional
 	@PostMapping
 	public ResponseEntity<Map<String, Object>> create(@RequestBody Departement body) {
+		geoReferentielRules.validateDepartement(body.getIdRegion() == null ? null : body.getIdRegion().getId(), body.getNomDepartement());
 		return ResponseEntity.status(201).body(toRow(departementService.save(body)));
 	}
 
@@ -57,6 +59,7 @@ public class DepartementController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
+		geoReferentielRules.validateDepartement(body.getIdRegion() == null ? null : body.getIdRegion().getId(), body.getNomDepartement());
 		AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
 		body.setId(id);
 		return ResponseEntity.ok(toRow(departementService.save(body)));
@@ -64,6 +67,7 @@ public class DepartementController {
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertDepartementSupprimable(id);
 		departementService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}

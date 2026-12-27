@@ -149,4 +149,62 @@ class EffectifCoherenceRulesTest {
 		Map<String, Integer> out = EffectifCoherenceRules.applyTotalsAndValidate(values);
 		assertThat(out.get("effectifCpNiveauCp")).isEqualTo(15);
 	}
+
+	private static Map<String, Integer> validCepeCec() {
+		Map<String, Integer> values = new LinkedHashMap<>();
+		values.put("effectifCepeCecNiveauH", 10);
+		values.put("effectifCepeCecNiveauF", 8);
+		values.put("effectifCepeCandidatFilleCec", 8);
+		values.put("effectifCepeCandidatGarconCec", 10);
+		values.put("effectifCepeCandidatIvoirienCec", 15);
+		values.put("effectifCepeCandidatHandicapFilleCec", 2);
+		values.put("effectifCepeCandidatHandicapGarconCec", 1);
+		values.put("effectifCepeAdmisFilleCec", 6);
+		values.put("effectifCepeAdmisGarconCec", 7);
+		values.put("effectifCepeAdmisIvoirienCec", 12);
+		values.put("effectifCepeAdmisHandicapFilleCec", 1);
+		values.put("effectifCepeAdmisHandicapGarconCec", 1);
+		return values;
+	}
+
+	@Test
+	void cepeCecValidRecordPasses() {
+		EffectifCoherenceRules.applyTotalsAndValidate(validCepeCec());
+	}
+
+	@Test
+	void cepeAdmisCannotExceedCandidats() {
+		Map<String, Integer> values = validCepeCec();
+		values.put("effectifCepeAdmisFilleCec", 9);
+		assertThatThrownBy(() -> EffectifCoherenceRules.applyTotalsAndValidate(values))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("ne peut pas dépasser");
+	}
+
+	@Test
+	void cepeAdmisHandicapCannotExceedCandidatsHandicap() {
+		Map<String, Integer> values = validCepeCec();
+		values.put("effectifCepeAdmisHandicapGarconCec", 2);
+		assertThatThrownBy(() -> EffectifCoherenceRules.applyTotalsAndValidate(values))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void cepeCandidatsIvoiriensCannotExceedGirlsPlusBoys() {
+		Map<String, Integer> values = validCepeCec();
+		values.put("effectifCepeCandidatIvoirienCec", 19);
+		assertThatThrownBy(() -> EffectifCoherenceRules.applyTotalsAndValidate(values))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("ivoirien");
+	}
+
+	@Test
+	void cepeCandidatHandicapCannotExceedCandidatsOfSameGender() {
+		Map<String, Integer> values = validCepeCec();
+		values.put("effectifCepeCandidatHandicapFilleCec", 9);
+		values.put("effectifCepeAdmisHandicapFilleCec", 0);
+		assertThatThrownBy(() -> EffectifCoherenceRules.applyTotalsAndValidate(values))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("plafond");
+	}
 }

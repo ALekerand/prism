@@ -57,6 +57,20 @@ public class SaisieWorkflowRecordCaptionService {
 				NULLIF(TRIM(pa.libelle_periode_activite), '')
 			))""";
 
+	/** Document du dossier centre : centre (tout type, nom Alpha si disponible) + type de document. */
+	private static final String DOCUMENT_CAPTION_SQL = """
+			SELECT d.id_document, TRIM(CONCAT_WS(' · ',
+				NULLIF(TRIM(ctr.code_centre), ''),
+				NULLIF(TRIM(a.libelle_alpha), ''),
+				NULLIF(TRIM(td.libelle_type_document), '')
+			))
+			FROM document d
+			INNER JOIN centre ctr ON d.id_centre = ctr.id_centre
+			LEFT JOIN alpha a ON a.id_centre = ctr.id_centre
+			LEFT JOIN type_document td ON d.id_type_document = td.id_type_document
+			WHERE d.id_document IN :ids
+			""";
+
 	@PersistenceContext
 	private EntityManager entityManager;
 
@@ -71,6 +85,9 @@ public class SaisieWorkflowRecordCaptionService {
 		String activitySql = ALPHA_ACTIVITY_CAPTION_SQL.get(path);
 		if (activitySql != null) {
 			return runCaptionQuery(activitySql.formatted(ACTIVITY_CAPTION_EXPR), recordIds);
+		}
+		if ("/api/documents".equals(path)) {
+			return runCaptionQuery(DOCUMENT_CAPTION_SQL, recordIds);
 		}
 		WorkflowEffectifSqlSupport.EffectifSqlMeta meta = WorkflowEffectifSqlSupport.meta(path);
 		if (meta != null) {

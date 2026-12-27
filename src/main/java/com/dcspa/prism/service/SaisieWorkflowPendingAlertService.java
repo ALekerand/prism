@@ -43,8 +43,9 @@ public class SaisieWorkflowPendingAlertService {
 			return out;
 		}
 		List<Map<String, Object>> items = collectItems(user);
+		// Total réel (badge de la cloche) ; seule la liste affichée est limitée.
 		out.put("total", items.size());
-		out.put("items", items);
+		out.put("items", items.size() > MAX_ITEMS ? items.subList(0, MAX_ITEMS) : items);
 		return out;
 	}
 
@@ -93,9 +94,6 @@ public class SaisieWorkflowPendingAlertService {
 		items.sort(Comparator.comparing(
 				(Map<String, Object> row) -> (Instant) row.get("dateSoumission"),
 				Comparator.nullsLast(Comparator.naturalOrder())));
-		if (items.size() > MAX_ITEMS) {
-			return items.subList(0, MAX_ITEMS);
-		}
 		return items;
 	}
 
@@ -130,7 +128,8 @@ public class SaisieWorkflowPendingAlertService {
 				workflow.getProprietaire(),
 				workflow.getSoumisPar(),
 				idIep,
-				idDrena);
+				idDrena,
+				scope == null ? null : scope.enregistrePar());
 	}
 
 	private Map<String, Object> toItem(SaisieWorkflow workflow, String recordCaption) {

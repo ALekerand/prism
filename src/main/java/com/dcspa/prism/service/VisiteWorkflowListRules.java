@@ -30,36 +30,20 @@ public final class VisiteWorkflowListRules {
 		String proprietaire = stringField(workflowRow, "workflowProprietaire");
 		String soumisPar = stringField(workflowRow, "workflowSoumisPar");
 		Integer iep = rowIep != null ? rowIep : resolveDenormalizedIep(visite);
-		if (!SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(
-				user, statut, proprietaire, soumisPar, iep, rowDrena)) {
-			return false;
-		}
-		// Brouillon sans propriétaire : visible IEP-wide dans les règles génériques,
-		// mais un conseiller ne doit voir que les visites de ses propres centres.
-		if (user.hasRole("CONSEILLER") && !ownsWorkflow(user, proprietaire, soumisPar)) {
-			return centreEnregistrePar(visite, user.getUsername());
-		}
-		return true;
+		// Conseiller : visites des centres de son portefeuille (les siens + non attribués de son IEP).
+		return SaisieWorkflowVisibilityRules.rowVisibleInCommissionList(
+				user, statut, proprietaire, soumisPar, iep, rowDrena, centreAuteur(visite));
 	}
 
-	private static boolean ownsWorkflow(AuthUser user, String proprietaire, String soumisPar) {
-		String me = user.getUsername();
-		if (me == null || me.isBlank()) {
-			return false;
-		}
-		return me.equals(proprietaire) || me.equals(soumisPar);
-	}
-
-	private static boolean centreEnregistrePar(Visite visite, String username) {
-		if (visite == null || visite.getIdAlpha() == null || username == null || username.isBlank()) {
-			return false;
+	private static String centreAuteur(Visite visite) {
+		if (visite == null || visite.getIdAlpha() == null) {
+			return null;
 		}
 		try {
 			var centre = visite.getIdAlpha().getCentre();
-			String par = centre == null ? null : centre.getEnregistrePar();
-			return par != null && username.trim().equals(par.trim());
+			return centre == null ? null : centre.getEnregistrePar();
 		} catch (RuntimeException ignored) {
-			return false;
+			return null;
 		}
 	}
 

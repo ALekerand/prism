@@ -18,6 +18,15 @@ public class SaisieWorkflowRecordScopeService {
 			"/api/visite", new AlphaActivityTable("visite", "id_visite"),
 			"/api/performance", new AlphaActivityTable("performance", "id_performance"));
 
+	/** Documents : rattachés directement à un centre. */
+	private static final String DOCUMENT_SCOPE_SQL = """
+			SELECT d.id_document, ctr.id_iep, iep.id_drena, ctr.enregistre_par, ctr.id_centre
+			FROM document d
+			INNER JOIN centre ctr ON d.id_centre = ctr.id_centre
+			LEFT JOIN iep ON ctr.id_iep = iep.id_iep
+			WHERE d.id_document IN :ids
+			""";
+
 	@PersistenceContext
 	private EntityManager entityManager;
 
@@ -29,6 +38,9 @@ public class SaisieWorkflowRecordScopeService {
 		WorkflowEffectifSqlSupport.EffectifSqlMeta effectif = WorkflowEffectifSqlSupport.meta(path);
 		if (effectif != null) {
 			return loadEffectifScopes(effectif, recordIds);
+		}
+		if ("/api/documents".equals(path)) {
+			return runScopeQuery(DOCUMENT_SCOPE_SQL, recordIds);
 		}
 		AlphaActivityTable activity = ALPHA_ACTIVITY_RESOURCES.get(path);
 		if (activity != null) {
@@ -46,7 +58,7 @@ public class SaisieWorkflowRecordScopeService {
 	private Map<Integer, WorkflowRecordScope> loadAlphaActivityScopes(
 			AlphaActivityTable activity, Collection<Integer> recordIds) {
 		String sql = """
-				SELECT e.%s, a.id_iep, iep.id_drena, ctr.enregistre_par
+				SELECT e.%s, a.id_iep, iep.id_drena, ctr.enregistre_par, ctr.id_centre
 				FROM %s e
 				INNER JOIN alpha a ON e.id_alpha = a.id_centre
 				INNER JOIN centre ctr ON a.id_centre = ctr.id_centre
@@ -70,7 +82,8 @@ public class SaisieWorkflowRecordScopeService {
 			Integer idIep = row[1] instanceof Number n ? n.intValue() : null;
 			Integer idDrena = row[2] instanceof Number n ? n.intValue() : null;
 			String enregistrePar = row[3] == null ? null : row[3].toString();
-			out.put(recordId, new WorkflowRecordScope(idIep, idDrena, enregistrePar));
+			Integer idCentre = row.length > 4 && row[4] instanceof Number n ? n.intValue() : null;
+			out.put(recordId, new WorkflowRecordScope(idIep, idDrena, enregistrePar, idCentre));
 		}
 		return out;
 	}

@@ -27,6 +27,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class DrenaController {
 
+	private final com.dcspa.prism.service.GeoReferentielRules geoReferentielRules;
 	private final DrenaService drenaService;
 
 	@Transactional(readOnly = true)
@@ -64,6 +65,7 @@ public class DrenaController {
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable Integer id) {
+		geoReferentielRules.assertDrenaSupprimable(id);
 		drenaService.deleteById(id);
 		return ResponseEntity.noContent().build();
 	}
