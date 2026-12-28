@@ -144,10 +144,23 @@ Architecture cible documentée dans `deploy/apache/dcspa-prism-port91.conf` :
 | **Proxy API** | `/dcspa/api/` → `http://127.0.0.1:8081/prism/api/` |
 | **Tomcat** | WAR `prism.war` → contexte `/prism`, connecteur **8081** |
 
-**Ordre type :**
+**Sur le serveur DTSI :** PRISM tourne dans **`/opt/tomcat-prism`** (service `tomcat-prism`, Java 21, port 8081).
+`/opt/tomcat` + service `tomcat` = **DISMAS** : ne jamais y déposer le WAR PRISM ni le redémarrer.
+
+**Déploiement outillé (recommandé)**, depuis un poste, avec le compte `vps` (mots de passe SSH et sudo tapés à la main) :
+
+| Script | Rôle |
+|--------|------|
+| `scripts/deployer-plateforme.ps1` | build back + front, envoi, puis sur le serveur : sauvegarde complète → WAR dans `tomcat-prism` → attente API + contrôle Flyway → **restauration automatique** si échec → front dans `/var/www/dcspa` → contrôles. Options `-SansBackend`, `-SansFrontend`, `-AvecTests`. |
+| `scripts/sauvegarde-plateforme.ps1` | sauvegarde complète seule (base avec procédures, WAR, conf Tomcat, `/etc/prism`, front, Apache/systemd) dans `/var/backups/prism/plateforme-<date>/` + copie dans `backups/` (non versionné). |
+| `/var/backups/prism/outils/prism-restauration.sh <sauvegarde> tout\|base\|backend\|frontend` | retour arrière, sur le serveur avec sudo (sauvegarde l'état courant d'abord, demande de taper `RESTAURER`). |
+
+La CI GitHub du backend (`deploy-staging.yml`) appelle le même `prism-deploiement.sh` ; elle exige `sudo` sans mot de passe pour `VPS_USER`, sinon elle échoue sans rien modifier.
+
+**Ordre type (manuel) :**
 
 1. `npm run build -- --configuration=staging` → copier les fichiers statiques vers `/var/www/dcspa`
-2. `mvn clean package -DskipTests` → copier `target/prism.war` vers Tomcat
+2. `mvn clean package -DskipTests` → copier `target/prism.war` vers `/opt/tomcat-prism/webapps`, redémarrer `tomcat-prism`
 3. Configurer `SPRING_PROFILES_ACTIVE=staging` + secrets BDD/JWT sur Tomcat
 4. Activer le vhost Apache (`a2ensite`, `reload apache2`)
 

@@ -1,4 +1,4 @@
-# Déploiement API PRISM (prism.war) → Tomcat /prism.
+# Déploiement API PRISM (prism.war) → Tomcat PRISM /opt/tomcat-prism (contexte /prism, port 8081).
 # Secrets : VPS_HOST, VPS_USER, VPS_SSH_PRIVATE_KEY (port SSH 90).
 name: Deploy PRISM backend (VPS)
 
@@ -26,35 +26,46 @@ jobs:
       - name: Build WAR
         run: mvn -B -q clean package -DskipTests
 
-      - name: Copy WAR to VPS
+      - name: Prepare package
+        run: |
+          mkdir -p paquet/outils
+          cp target/prism.war paquet/
+          cp scripts/server/prism-sauvegarde.sh scripts/server/prism-restauration.sh scripts/server/prism-deploiement.sh paquet/outils/
+          ls src/main/resources/db/migration | sed -n 's/^V\([0-9]*\)__.*/\1/p' | sort -n | tail -1 > paquet/FLYWAY
+          echo "Flyway attendue : V$(cat paquet/FLYWAY)"
+
+      - name: Copy package to VPS
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           port: 90
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
-          source: target/prism.war
+          source: paquet/*
           target: /tmp/prism-backend
+          strip_components: 1
 
-      - name: Install WAR & restart Tomcat
+      # PRISM tourne dans /opt/tomcat-prism (service tomcat-prism, Java 21, port 8081).
+      # /opt/tomcat + service tomcat = DISMAS : ne jamais y toucher.
+      # prism-deploiement.sh : sauvegarde complète, remplacement du WAR, contrôle API + Flyway,
+      # restauration automatique en cas d'échec. Exige « sudo sans mot de passe » pour VPS_USER,
+      # sinon l'étape échoue proprement (sudo -n) sans rien modifier : déployer alors avec
+      # scripts/deployer-plateforme.ps1 depuis un poste.
+      - name: Deploy (backup, install, verify, auto-rollback)
         uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           port: 90
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          command_timeout: 20m
           script: |
-            set -euo pipefail
-            TOMCAT="${TOMCAT_WEBAPPS:-/opt/tomcat/webapps}"
-            WAR="/tmp/prism-backend/target/prism.war"
-            if [ ! -f "$WAR" ]; then WAR="/tmp/prism-backend/prism.war"; fi
-            if [ ! -f "$WAR" ]; then ls -laR /tmp/prism-backend; exit 1; fi
-            sudo rm -rf "${TOMCAT}/prism" || true
-            sudo cp "$WAR" "${TOMCAT}/prism.war"
-            if systemctl list-unit-files 2>/dev/null | grep -q '^tomcat9\.service'; then
-              sudo systemctl restart tomcat9
-            elif systemctl list-unit-files 2>/dev/null | grep -q '^tomcat\.service'; then
-              sudo systemctl restart tomcat
-            fi
-            rm -rf /tmp/prism-backend
-            echo "PRISM backend deploy OK"
+            set -uo pipefail
+            D=/tmp/prism-backend
+            sed -i 's/\r$//' "$D"/outils/*.sh
+            sudo -n install -d -m 700 /var/backups/prism/outils || { echo "sudo sans mot de passe indisponible : rien n'a été modifié."; rm -rf "$D"; exit 1; }
+            sudo -n install -m 700 "$D"/outils/*.sh /var/backups/prism/outils/
+            sudo -n bash /var/backups/prism/outils/prism-deploiement.sh --war "$D/prism.war" --flyway "$(cat "$D/FLYWAY")"
+            rc=$?
+            rm -rf "$D"
+            exit $rc
