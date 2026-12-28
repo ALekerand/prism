@@ -47,6 +47,7 @@ public class RegionController {
     @Transactional
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(@RequestBody Region body) {
+        body.setLibelleRegion(geoReferentielRules.validateRegion(null, body.getLibelleRegion()));
         return ResponseEntity.status(201).body(toRow(regionService.save(body)));
     }
 
@@ -59,11 +60,15 @@ public class RegionController {
         }
         AutoCodePutMerge.preserveAutoCodeFromExisting(opt.get(), body);
         body.setId(id);
+        body.setLibelleRegion(geoReferentielRules.validateRegion(id, body.getLibelleRegion()));
         return ResponseEntity.ok(toRow(regionService.save(body)));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Integer id) {
+        if (regionService.findById(id).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         geoReferentielRules.assertRegionSupprimable(id);
         regionService.deleteById(id);
         return ResponseEntity.noContent().build();

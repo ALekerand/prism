@@ -71,17 +71,15 @@ public class EffectifAlphaController {
 	public ResponseEntity<?> create(
 			@RequestBody EffectifAlphaRequest body,
 			@AuthenticationPrincipal AuthUser user) {
-		try {
-			EffectifAlpha entity = new EffectifAlpha();
-			applyRequest(entity, body);
-			EffectifAlpha saved = effectifAlphaService.save(entity);
-			effectifWorkflow.claimAfterCreate(WORKFLOW_RESOURCE, saved.getId(), user);
-			Map<String, Object> row = toRow(saved);
-			effectifWorkflow.enrichRows(WORKFLOW_RESOURCE, List.of(row), user);
-			return ResponseEntity.status(201).body(row);
-		} catch (IllegalArgumentException ex) {
-			return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
-		}
+		// Erreur de validation : IllegalArgumentException → 400 avec message (GlobalExceptionHandler). Ne pas
+		// l'intercepter ici : la transaction serait déjà marquée « rollback-only » et la réponse deviendrait un 500.
+		EffectifAlpha entity = new EffectifAlpha();
+		applyRequest(entity, body);
+		EffectifAlpha saved = effectifAlphaService.save(entity);
+		effectifWorkflow.claimAfterCreate(WORKFLOW_RESOURCE, saved.getId(), user);
+		Map<String, Object> row = toRow(saved);
+		effectifWorkflow.enrichRows(WORKFLOW_RESOURCE, List.of(row), user);
+		return ResponseEntity.status(201).body(row);
 	}
 
 	@Transactional
@@ -91,14 +89,10 @@ public class EffectifAlphaController {
 		if (opt.isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			EffectifAlpha entity = opt.get();
-			applyRequest(entity, body);
-			EffectifAlpha saved = effectifAlphaService.save(entity);
-			return ResponseEntity.ok(toRow(saved));
-		} catch (IllegalArgumentException ex) {
-			return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
-		}
+		EffectifAlpha entity = opt.get();
+		applyRequest(entity, body);
+		EffectifAlpha saved = effectifAlphaService.save(entity);
+		return ResponseEntity.ok(toRow(saved));
 	}
 
 	@DeleteMapping("/{id}")

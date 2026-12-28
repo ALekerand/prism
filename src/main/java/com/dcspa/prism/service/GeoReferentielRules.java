@@ -230,6 +230,34 @@ public class GeoReferentielRules {
 
 	// ------------------------------------------------------------------ région
 
+	/** Libellé de région obligatoire (≤ 100), sans doublon (accents / casse / encodage ignorés) ; renvoie le libellé nettoyé. */
+	@Transactional(readOnly = true)
+	public String validateRegion(Integer idRegion, String libelleRegion) {
+		String nom = libelleRegion == null ? "" : libelleRegion.trim().replaceAll("\\s+", " ");
+		if (nom.isEmpty()) {
+			throw new IllegalArgumentException("Le libellé de la région est obligatoire.");
+		}
+		if (nom.length() > 100) {
+			throw new IllegalArgumentException("Le libellé de la région ne doit pas dépasser 100 caractères.");
+		}
+		String cle = cle(nom);
+		@SuppressWarnings("unchecked")
+		List<Object[]> regions = em.createNativeQuery("SELECT id_region, libelle_region FROM region").getResultList();
+		// Doublons historiques en base : une région existante dont le libellé ne change pas reste modifiable.
+		for (Object[] r : regions) {
+			if (idRegion != null && idRegion.equals(toInt(r[0])) && cle.equals(cle((String) r[1]))) {
+				return nom;
+			}
+		}
+		for (Object[] r : regions) {
+			Integer id = toInt(r[0]);
+			if (!id.equals(idRegion) && cle.equals(cle((String) r[1]))) {
+				throw new IllegalArgumentException("La région « " + r[1] + " » existe déjà (n° " + id + ").");
+			}
+		}
+		return nom;
+	}
+
 	@Transactional(readOnly = true)
 	public void assertRegionSupprimable(Integer idRegion) {
 		long deps = count("SELECT COUNT(*) FROM departement WHERE id_region = :id", "id", idRegion);

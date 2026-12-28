@@ -46,17 +46,54 @@ class MenuFeatureWriteGuardFilterTest {
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-cp")).isEqualTo("CENTRES_CP_PROMUS:CREER");
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/effectif-promu-cp/3")).isEqualTo("CENTRES_CP_PROMUS:MODIFIER");
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("DELETE", "/api/effectif-promu-cp/3")).isEqualTo("CENTRES_CP_PROMUS:MODIFIER");
-		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-cec")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-cec")).isEqualTo("APPRENANT_PROMUS:CREER");
 	}
 
 	@Test
-	void lecturesEtRessourcesVoisinesNeSontPasConcernees() {
+	void administrationDesRolesEtDesDroitsExigeLesPermissionsAdmin() {
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("DELETE", "/api/app-role/3")).isEqualTo("ADMIN_ACTEURS:MODIFIER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/role-fonctionnalite-permission")).isEqualTo("ADMIN_ROLE_PERMISSIONS:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("DELETE", "/api/permission/1")).isEqualTo("ADMIN_ROLE_PERMISSIONS:MODIFIER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/fonctionnalite/1")).isEqualTo("ADMIN_ROLE_PERMISSIONS:MODIFIER");
+	}
+
+	@Test
+	void effectifsEtReferentielsExigentLaFonctionnaliteDuMenu() {
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-alpha")).isEqualTo("APPRENANT_EFFECTIF:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("DELETE", "/api/effectif-cp/9")).isEqualTo("APPRENANT_EFFECTIF:MODIFIER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/effectif-abondan-sie/2")).isEqualTo("APPRENANT_ABANDON:MODIFIER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-situation-handicap-cec")).isEqualTo("APPRENANT_HANDICAP:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("DELETE", "/api/Periodicites/4")).isEqualTo("PARAMETRAGE_CENTRES_AUTORISATIONS:MODIFIER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/anneescolaire")).isEqualTo("PARAMETRAGE_AUTRES:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/diplome-personnel")).isEqualTo("PERSONNEL:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/milieu-implantation")).isEqualTo("PARAMETRAGE_GEOGRAPHIE:CREER");
+	}
+
+	@Test
+	void lecturesEtEndpointsAutoProtegesNeSontPasConcernes() {
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("GET", "/api/alpha")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("GET", "/api/app-role")).isNull();
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/alpha/search")).isNull();
 		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/cp-niveau")).isNull();
-		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-sie")).isNull();
-		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-cp-x")).isNull();
-		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/alphabetisation/1")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/auth/login")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/saisie-workflows/soumettre")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/documents")).isNull();
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/app-users/3")).isNull();
+	}
+
+	@Test
+	void ecritureNonDeclareeRefuseeParDefaut() throws Exception {
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("POST", "/api/effectif-promu-cp-x")).isEqualTo("ADMINISTRATION_TECHNIQUE:CREER");
+		assertThat(MenuFeatureWriteGuardFilter.requiredPermission("PUT", "/api/alphabetisation/1")).isEqualTo("ADMINISTRATION_TECHNIQUE:MODIFIER");
+		MockHttpServletResponse response = run(user("CONSEILLER", List.of("CENTRES_ALPHA:CREER")), "DELETE", "/api/nouvelle-ressource/1");
+		assertThat(response.getStatus()).isEqualTo(403);
+		assertThat(response.getContentAsString()).contains("réservée à l'administration");
+	}
+
+	@Test
+	void conseillerNePeutPasToucherAuxRoles() throws Exception {
+		MockHttpServletResponse response = run(user("CONSEILLER", List.of("CENTRES_ALPHA:CREER", "APPRENANT_EFFECTIF:CREER")), "DELETE", "/api/app-role/1");
+		assertThat(response.getStatus()).isEqualTo(403);
 	}
 
 	@Test
